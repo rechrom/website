@@ -6,6 +6,12 @@ directly, with no second engine download. The page recognizes a
 `Rechrom/<version>` token or a matching User-Agent Client Hint brand in
 the guest navigator. A URL fragment cannot enable the "already using" message.
 
+The host uses the SDK's default startup heap reservation. This lets WASI
+grow memory before spawning rendering workers and still grow on demand
+later. The reservation is separate from the compressed download size.
+After 15 seconds visitors can leave a slow startup for the static overview.
+The timeout measures two minutes without download, startup or page progress.
+
 Browsers without the required WebAssembly and isolation features see "Meet Rechrom." The same page works with JavaScript disabled.
 UA detection controls presentation only. A custom SDK `userAgent` replaces
 the default identity, so a custom browser may opt out of the Rechrom wording.

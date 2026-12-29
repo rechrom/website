@@ -27,6 +27,24 @@ function mountBrowser() {
   }
   const startURL = location.href;
   let failed = false;
+  let opened = false;
+  let deadline;
+  const controller = new AbortController();
+  const overview = select('#overview');
+  const slowStart = setTimeout(() => { overview.hidden = false; }, 15000);
+
+  // A slow download, compilation and first paint need separate time budgets.
+  // Only count real progress. Repainting an empty tab must not keep it alive.
+  function advanced() {
+    if (failed || opened) return;
+    clearTimeout(deadline);
+    deadline = setTimeout(() => failure(new Error('Startup timed out')), 120000);
+  }
+
+  function stopLoading() {
+    clearTimeout(deadline);
+    clearTimeout(slowStart);
+  }
 
   const outside = select('#outside');
   const relay = createRelay();
@@ -53,11 +71,13 @@ function mountBrowser() {
         if (target.origin !== location.origin) return await relay.start({url, method, headers, body, signal});
         if (method !== 'GET' && method !== 'HEAD') throw new Error('Static files only');
         if (target.pathname.startsWith('/proxy/')) throw new Error('Reserved path');
-        return await fetch(target, {
+        const response = await fetch(target, {
           method, signal, mode: 'same-origin', credentials: 'omit', redirect: 'error',
           referrerPolicy: 'no-referrer',
           headers: headers.filter(([name]) => name.toLowerCase() === 'accept'),
         });
+        if (response.ok) advanced();
+        return response;
       } catch (error) {
         if (documentRequest && current === navigation && !signal.aborted && target.origin !== location.origin) {
           select('#outside span').textContent = localize(
@@ -71,7 +91,11 @@ function mountBrowser() {
 
   select('#about').onclick = () => dialog.showModal();
   select('#retry').onclick = () => location.reload();
-  select('#overview').onclick = () => {
+  overview.onclick = () => {
+    failed = true;
+    stopLoading();
+    controller.abort();
+    browser?.dispose();
     shell.remove();
     document.documentElement.classList.remove('embed');
     initOverview();
@@ -94,14 +118,25 @@ function mountBrowser() {
   function failure(error) {
     if (failed) return;
     failed = true;
+    stopLoading();
+    controller.abort();
     browser?.dispose();
     if (document.fullscreenElement) document.exitFullscreen();
     console.warn('Rechrom Web', error);
     shell.classList.remove('ready');
     home.hidden = expand.hidden = progress.hidden = true;
     bytes.textContent = '';
-    message.textContent = localize('Couldn’t start Rechrom.', 'Rechrom 启动失败。');
-    select('#overview').hidden = false;
+    const reason = String(error);
+    if (/memory access out of bounds|out of bounds memory|out of memory|memory allocation/i.test(reason)) {
+      message.textContent = localize('Rechrom hit a memory error.', 'Rechrom 遇到内存错误。');
+    } else if (/timed out/i.test(reason)) {
+      message.textContent = localize('Loading timed out.', '加载超时。');
+    } else if (opened) {
+      message.textContent = localize('Rechrom stopped unexpectedly.', 'Rechrom 意外停止。');
+    } else {
+      message.textContent = localize('Couldn’t start Rechrom.', 'Rechrom 启动失败。');
+    }
+    overview.hidden = false;
     select('#retry').hidden = false;
     select('.loading').hidden = false;
   }
@@ -120,6 +155,7 @@ function mountBrowser() {
       if (done) break;
       chunks.push(value);
       received += value.byteLength;
+      advanced();
       if (size) progress.value = received;
       const amount = (received / 1e6).toFixed(2);
       bytes.textContent = size ? amount + ' / ' + (size / 1e6).toFixed(2) + ' MB' : amount + ' MB';
@@ -143,19 +179,18 @@ function mountBrowser() {
 
   async function start() {
     let wasm;
-    const controller = new AbortController();
-    const deadline = setTimeout(() => {
-      controller.abort();
-      failure(new Error('Startup timed out'));
-    }, 120000);
+    advanced();
     try {
       const [{ createBrowser }, binary] = await Promise.all([import('./' + runtime + 'rechrom.js'), download(controller.signal)]);
       if (failed) return;
+      advanced();
       wasm = URL.createObjectURL(binary);
       message.textContent = localize('Starting Rechrom…', '正在启动 Rechrom…');
       // The first frame can be a blank tab. The Web SDK has no document
       // paint callback, so sample a small thumbnail below the tab strip.
       function waitForPage() {
+        if (failed) return;
+        advanced();
         const ctx = document.createElement('canvas').getContext('2d', {willReadFrequently: true});
         // Keep the startup timeout active until there is something to show.
         function check() {
@@ -171,7 +206,8 @@ function mountBrowser() {
             }
             if (ink < 5) return setTimeout(check, 100);
           }
-          clearTimeout(deadline);
+          opened = true;
+          stopLoading();
           shell.classList.add('ready');
           home.hidden = false;
           select('.loading').hidden = true;
@@ -180,15 +216,15 @@ function mountBrowser() {
         message.textContent = localize('Opening the first tab…', '正在打开首页…');
         check();
       }
+      // Let the SDK reserve its default heap before spawning Workers. A
+      // small override forces repeated shared memory growth during paint.
       browser = await createBrowser({
-        canvas, wasm, transport, url: startURL, initialHeapMiB: 64,
+        canvas, wasm, transport, url: startURL,
         onFirstFrame: waitForPage,
         onError: failure,
       });
       if (failed) browser.dispose();
     } catch (error) {
-      clearTimeout(deadline);
-      controller.abort();
       failure(error);
     } finally {
       if (wasm) URL.revokeObjectURL(wasm);

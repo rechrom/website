@@ -12,6 +12,34 @@ from playwright.sync_api import sync_playwright
 import serve
 
 
+def check_slow_start(chrome, origin):
+    """The deadline measures inactivity, and a user can leave a slow download."""
+    page = chrome.new_page(locale="en-US")
+    page.clock.install()
+    page.add_init_script("""{
+        const original = window.fetch;
+        window.fetch = (url, options) => {
+            if (!String(url).endsWith('rechrom.bin')) return original(url, options);
+            window.download = options.signal;
+            return Promise.resolve(new Response(new ReadableStream({
+                start(stream) { window.chunk = () => stream.enqueue(new Uint8Array(32)); }
+            })));
+        };
+    }""")
+    page.goto(origin + "/")
+    page.wait_for_function("!!window.chunk")
+    page.clock.fast_forward(100_000)
+    assert page.locator("#overview").is_visible()
+    page.evaluate("chunk()")
+    page.wait_for_function("document.querySelector('body > div').shadowRoot.querySelector('#bytes').textContent")
+    page.clock.fast_forward(30_000)
+    assert page.locator("#retry").is_hidden()
+    page.locator("#overview").click()
+    assert page.evaluate("download.aborted")
+    assert "Meet" in page.locator("#headline").inner_text()
+    page.close()
+
+
 def check_external_pages(page):
     """Exercise the shipped guest's cookie jar, form submission and cross-site redirect."""
     seen = []
@@ -105,10 +133,14 @@ def main():
         assert not any(path.startswith("/runtime/") for path in seen), seen
         plain.close()
 
-        page = chrome.new_page(viewport={"width": 1200, "height": 800})
+        check_slow_start(chrome, origin)
+        # Exercise startup at tablet pixel density, including the first
+        # large software surfaces shared by the WebAssembly workers.
+        page = chrome.new_page(viewport={"width": 1024, "height": 1366}, device_scale_factor=2)
         observe(page)
         page.goto(origin + "/")
-        page.wait_for_selector(".ready")
+        page.wait_for_selector(".ready, #retry:visible")
+        assert page.locator(".ready").is_visible(), page.locator("output").inner_text()
         if "SITE_DIR" in os.environ:
             assert "/styles.css" not in seen, "The download screen must be styled before first paint"
         assert seen.count("/") == 4, seen  # direct, plain, host, guest
