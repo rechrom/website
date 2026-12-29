@@ -24,6 +24,10 @@ for (const name of files) await rename(resolve(runtime, name), resolve(runtime, 
 const path = resolve(dist, 'index.html');
 let html = await readFile(path, 'utf8');
 html = html.replace('data-runtime="runtime/"', 'data-runtime="runtime/' + version + '/"');
+// A stylesheet link in a shadow root does not block paint. Ship the small
+// browser UI stylesheet inside the template so even the first frame is styled.
+const shellCSS = await readFile(resolve(dist, 'styles.css'), 'utf8');
+html = html.replace('<link rel="stylesheet" href="styles.css">', () => '<style>\n' + shellCSS + '</style>');
 const paths = html.matchAll(/(?:src|href)="([.\/\w-]+\.(?:css|js))"/g);
 for (const [, asset] of paths) {
   const bytes = await readFile(resolve(dirname(path), asset));

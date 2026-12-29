@@ -10,6 +10,34 @@ from playwright.sync_api import sync_playwright
 import serve
 
 
+def check_favorite(page):
+    """Click the real shortcut in Rechrom, with the destination intercepted locally."""
+    page.context.route("https://www.google.com/**", lambda route: route.fulfill(
+        content_type="text/html", body="<!doctype html><title>Favorite opened</title>"))
+    page.evaluate("browser.navigate('about:home')")
+    # The new-tab page paints after the toolbar. Find the red part of the
+    # Google mark in the center column before clicking the WebAssembly canvas.
+    point = page.wait_for_function("""() => {
+      const canvas = document.querySelector('.ready').shadowRoot.querySelector('canvas');
+      const left = Math.floor(canvas.width / 2) - 16;
+      const top = Math.floor(canvas.height / 2);
+      const pixels = canvas.getContext('2d').getImageData(left, top, 32, 240).data;
+      for (let p = 0; p < pixels.length; p += 4) {
+        if (pixels[p] > 240 && pixels[p+1] < 90 && pixels[p+2] < 30) {
+          return {x: canvas.width / 2, y: top + Math.floor(p / 128)};
+        }
+      }
+    }""", polling=150).json_value()
+    with page.context.expect_page() as opened:
+        page.locator("canvas").click(position=point)
+    tab = opened.value
+    tab.wait_for_url("https://www.google.com/")
+    assert tab.title() == "Favorite opened"
+    assert tab.evaluate("!window.opener && !document.referrer")
+    assert page.locator("#outside").is_hidden()
+    tab.close()
+
+
 def check_external_pages(page):
     """Use a second origin so the host browser enforces real CORS rules."""
     calls = []
@@ -80,6 +108,8 @@ def main():
         observe(page)
         page.goto(origin + "/")
         page.wait_for_selector(".ready")
+        if "SITE_DIR" in os.environ:
+            assert "/styles.css" not in seen, "The download screen must be styled before first paint"
         assert seen.count("/") == 4, seen  # direct, plain, host, guest
         assert not any(path.startswith("/start") for path in seen)
         page.wait_for_function("typeof browser !== 'undefined' && !!browser")
@@ -90,6 +120,7 @@ def main():
         assert seen.count("/") == 5, seen
         assert not any(path.startswith("/start") for path in seen)
         check_external_pages(page)
+        check_favorite(page)
         assert sum(path.endswith("/rechrom.bin") for path in seen) == 1, seen
         assert sum(path.endswith("/rechrom.js") for path in seen) == 1, seen
         assert not errors, errors
