@@ -116,11 +116,12 @@ function mountBrowser() {
       // paint callback, so sample a small thumbnail below the tab strip.
       function waitForPage() {
         const ctx = document.createElement('canvas').getContext('2d', {willReadFrequently: true});
-        const limit = performance.now() + 6000;
+        // Keep the startup timeout active until there is something to show.
         function check() {
           if (failed) return;
           const {width, height} = canvas;
-          if (ctx && width && height && performance.now() < limit) {
+          if (!width || !height) return setTimeout(check, 100);
+          if (ctx) {
             ctx.drawImage(canvas, 0, height * 0.32, width, height * 0.55, 0, 0, 48, 24);
             const pixels = ctx.getImageData(0, 0, 48, 24).data;
             let ink = 0;
