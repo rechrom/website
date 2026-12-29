@@ -2,7 +2,7 @@
 // Serve one immutable SDK directory so relative worker and module imports
 // always use the same build as the wasm file, including on repeat visits.
 import { createHash } from 'node:crypto';
-import { copyFile, cp, mkdir, readFile, readdir, rename, rm, writeFile } from 'node:fs/promises';
+import { appendFile, copyFile, cp, mkdir, readFile, readdir, rename, rm, writeFile } from 'node:fs/promises';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -22,9 +22,17 @@ const checksum = createHash('sha256').update(binary).digest('hex');
 for (const name of files) {
   digest.update(name).update(name === 'rechrom.bin' ? binary : await readFile(resolve(runtime, name)));
 }
-const version = digest.digest('hex').slice(0, 20);
+// Leave the old 20-digit paths behind. Some browsers cached Pages' HTML
+// fallback under those module URLs with a one-year immutable lifetime.
+const version = digest.digest('hex').slice(0, 24);
 await mkdir(resolve(runtime, version));
 for (const name of files) await rename(resolve(runtime, name), resolve(runtime, version, name));
+
+// A request for a newer build may reach an older deployment during rollout.
+// Only this deployment's actual SDK files qualify for immutable caching.
+const sdkHeaders = files.filter(name => /\.(js|wasm)$/.test(name)).map(name =>
+  `/runtime/${version}/${name}\n  Cache-Control: public, max-age=31536000, immutable\n`);
+await appendFile(resolve(dist, '_headers'), '\n' + sdkHeaders.join('\n'));
 
 const path = resolve(dist, 'index.html');
 let html = await readFile(path, 'utf8');

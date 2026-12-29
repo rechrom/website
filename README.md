@@ -21,6 +21,11 @@ stage and error immediately. Retry or refresh to start a new download.
 Copy error adds the build identifier for a bug report. Nothing is sent
 automatically.
 
+The top-level `404.html` disables the Pages fallback to the homepage for
+missing assets. During a rollout an older deployment can receive a request
+for a newer module. Only the SDK files present in each build get immutable
+cache headers. The binary uses the verified cache described above.
+
 Browsers without the required WebAssembly and isolation features see "Meet Rechrom." The same page works with JavaScript disabled.
 UA detection controls presentation only. A custom SDK `userAgent` replaces
 the default identity, so a custom browser may opt out of the Rechrom wording.

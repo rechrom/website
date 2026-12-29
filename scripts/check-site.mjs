@@ -57,7 +57,10 @@ for (const host of required) {
 }
 await stat(resolve(runtime, 'brotli_dec_wasm_bg.wasm'));
 await stat(resolve(root, 'index.html'));
+// Without a top-level 404, Cloudflare Pages serves index.html for missing modules.
+await stat(resolve(root, '404.html'));
 const headers = await readFile(resolve(root, '_headers'), 'utf8');
+if (headers.includes('/runtime/:build/*')) throw new Error('Use exact SDK paths in stage.mjs');
 for (const header of ['Cross-Origin-Opener-Policy: same-origin', 'Cross-Origin-Embedder-Policy: require-corp']) {
   if (!headers.includes(header)) throw new Error('Missing isolation header: ' + header);
 }
