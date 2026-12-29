@@ -1,5 +1,6 @@
 """Check both modes of the homepage and a genuine revisit inside the WebAssembly browser."""
 import base64
+import hashlib
 import json
 import os
 import threading
@@ -10,6 +11,52 @@ from urllib.parse import urlsplit
 from playwright.sync_api import sync_playwright
 
 import serve
+
+
+def check_interrupted_download(chrome):
+    """Keep HTTP caching enabled so Retry must bypass an immutable short response."""
+    binary, = (serve.PUBLIC / "runtime").glob("*/rechrom.bin")
+    data = binary.read_bytes()
+    half = len(data) // 2
+    attempts = []
+
+    class Interrupted(serve.Handler):
+        def do_GET(self):
+            if not urlsplit(self.path).path.endswith("/rechrom.bin"):
+                return super().do_GET()
+            attempts.append(self.headers.get("Range"))
+            if len(attempts) <= 2:
+                payload = data[:half]
+            elif len(attempts) <= 4:
+                payload = bytes([data[0] ^ 1]) + data[1:]
+            else:
+                payload = b""
+            self.send_response(200 if payload else 503)
+            self.send_header("Cache-Control", "public, max-age=31536000, immutable")
+            self.send_header("Content-Length", str(len(payload)))
+            self.end_headers()
+            self.wfile.write(payload)
+
+    with ThreadingHTTPServer(("127.0.0.1", 0), Interrupted) as server:
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        page = chrome.new_page(locale="en-US", viewport={"width": 375, "height": 667})
+        page.add_init_script("navigator.clipboard.writeText = async text => {window.copied = text}")
+        page.goto(f"http://127.0.0.1:{server.server_port}/")
+        page.locator("#retry").wait_for()
+        assert page.locator("[data-runtime]").get_attribute("data-sha256") == hashlib.sha256(data).hexdigest()
+        detail = page.locator("#reason").inner_text()
+        assert "Incomplete rechrom.bin" in detail and f"{half:,} / {len(data):,}" in detail
+        page.locator("#copy-error").click()
+        assert detail in page.evaluate("window.copied")
+        for expected in ("SHA-256 mismatch", "HTTP 503"):
+            with page.expect_navigation():
+                page.locator("#retry").click()
+            page.locator("#retry").wait_for()
+            assert expected in page.locator("#reason").inner_text()
+        # One fresh retry per load, no Range stitching or unbounded loop.
+        assert attempts == [None] * 6
+        page.close()
+        server.shutdown()
 
 
 def check_slow_start(chrome, origin):
@@ -134,13 +181,15 @@ def main():
         plain.close()
 
         check_slow_start(chrome, origin)
+        if "SITE_DIR" in os.environ:
+            check_interrupted_download(chrome)
         # Exercise startup at tablet pixel density, including the first
         # large software surfaces shared by the WebAssembly workers.
         page = chrome.new_page(viewport={"width": 1024, "height": 1366}, device_scale_factor=2)
         observe(page)
         page.goto(origin + "/")
         page.wait_for_selector(".ready, #retry:visible")
-        assert page.locator(".ready").is_visible(), page.locator("output").inner_text()
+        assert page.locator(".ready").is_visible(), page.locator("#reason").inner_text()
         if "SITE_DIR" in os.environ:
             assert "/styles.css" not in seen, "The download screen must be styled before first paint"
         assert seen.count("/") == 4, seen  # direct, plain, host, guest

@@ -9,11 +9,14 @@ function mountBrowser() {
   const root = shell.attachShadow({mode: 'open'});
   root.append(document.getElementById('browser-ui').content.cloneNode(true));
   const select = selector => root.querySelector(selector);
-  const runtime = document.querySelector('[data-runtime]').getAttribute('data-runtime');
+  const build = document.querySelector('[data-runtime]').dataset;
+  const runtime = build.runtime;
   const canvas = select('canvas');
   const progress = select('progress');
   const message = select('output');
   const bytes = select('#bytes');
+  const reason = select('#reason');
+  const copy = select('#copy-error');
   const home = select('#home');
   const expand = select('#expand');
   const dialog = select('dialog');
@@ -23,13 +26,17 @@ function mountBrowser() {
     message.lang = 'zh-CN';
     message.textContent = '正在下载浏览器内核…';
     select('#retry').textContent = '重试';
+    copy.textContent = '复制报错';
     select('#overview').textContent = '查看产品介绍';
   }
   const startURL = location.href;
+  let phase = 'download';
+  let received = 0;
+  let expected = Number(build.size) || 0;
   let failed = false;
   let opened = false;
   let deadline;
-  const controller = new AbortController();
+  let controller = new AbortController();
   const overview = select('#overview');
   const slowStart = setTimeout(() => { overview.hidden = false; }, 15000);
 
@@ -38,7 +45,10 @@ function mountBrowser() {
   function advanced() {
     if (failed || opened) return;
     clearTimeout(deadline);
-    deadline = setTimeout(() => failure(new Error('Startup timed out')), 120000);
+    deadline = setTimeout(() => {
+      if (phase === 'download') controller.abort(new Error('Download timed out'));
+      else failure(new Error('Startup timed out'));
+    }, 120000);
   }
 
   function stopLoading() {
@@ -91,6 +101,15 @@ function mountBrowser() {
 
   select('#about').onclick = () => dialog.showModal();
   select('#retry').onclick = () => location.reload();
+  copy.onclick = async () => {
+    const version = runtime.split('/')[1] || 'local';
+    try {
+      await navigator.clipboard.writeText([message.textContent, reason.textContent, 'Build ' + version].join('\n'));
+      copy.textContent = localize('Copied', '已复制');
+    } catch {
+      copy.textContent = localize('Select text to copy', '请长按报错复制');
+    }
+  };
   overview.onclick = () => {
     failed = true;
     stopLoading();
@@ -115,7 +134,7 @@ function mountBrowser() {
     }
   }, true);
 
-  function failure(error) {
+  function failure(error, at = phase) {
     if (failed) return;
     failed = true;
     stopLoading();
@@ -126,43 +145,98 @@ function mountBrowser() {
     shell.classList.remove('ready');
     home.hidden = expand.hidden = progress.hidden = true;
     bytes.textContent = '';
-    const reason = String(error);
-    if (/memory access out of bounds|out of bounds memory|out of memory|memory allocation/i.test(reason)) {
-      message.textContent = localize('Rechrom hit a memory error.', 'Rechrom 遇到内存错误。');
-    } else if (/timed out/i.test(reason)) {
-      message.textContent = localize('Loading timed out.', '加载超时。');
-    } else if (opened) {
-      message.textContent = localize('Rechrom stopped unexpectedly.', 'Rechrom 意外停止。');
-    } else {
-      message.textContent = localize('Couldn’t start Rechrom.', 'Rechrom 启动失败。');
-    }
+    const messages = {
+      download: ['Engine download failed', '内核下载失败'],
+      verify: ['Engine file is incomplete or damaged', '内核文件不完整或已损坏'],
+      decode: ['Engine decompression failed', '内核解压失败'],
+      sdk: ['Browser SDK failed to load', '浏览器 SDK 加载失败'],
+      boot: ['Engine startup failed', '内核启动失败'],
+      page: ['First tab failed to open', '首页打开失败'],
+      running: ['Rechrom stopped unexpectedly', 'Rechrom 意外停止'],
+    };
+    message.textContent = localize(...messages[at]);
+    // Keep the SDK's Worker, phase and WASM diagnostics. Do not display
+    // a stack or copy query strings from a failed URL into a bug report.
+    const detail = String(error).replace(/(https?:\/\/[^\s?#]+)[?#]\S+/gi, '$1').slice(0, 1000);
+    const count = received.toLocaleString() + (expected ? ' / ' + expected.toLocaleString() : '') +
+      localize(' bytes', ' 字节');
+    reason.textContent = ['download', 'verify'].includes(at) ? detail + '\n' + count : detail;
+    reason.hidden = false;
+    copy.hidden = !navigator.clipboard?.writeText;
     overview.hidden = false;
     select('#retry').hidden = false;
     select('.loading').hidden = false;
   }
 
-  async function download(signal) {
-    const response = await fetch(runtime + 'rechrom.bin', { signal });
-    if (!response.ok) throw new Error('Engine download failed (' + response.status + ')');
-    const size = Number(response.headers.get('content-length'));
+  async function readPackage(signal, reload) {
+    phase = 'download';
+    received = 0;
+    expected = Number(build.size) || 0;
+    advanced();
+    const response = await fetch(runtime + 'rechrom.bin', {signal, cache: reload ? 'reload' : 'default'});
+    if (response.status !== 200 || response.headers.has('content-range') || !response.body) {
+      const error = new Error('rechrom.bin — HTTP ' + response.status + ' ' + response.statusText);
+      error.status = response.status;
+      throw error;
+    }
+    // Published builds have an independent length even when Content-Length
+    // is missing or describes an incomplete file. Local previews can omit it.
+    if (!expected && !response.headers.has('content-encoding')) {
+      expected = Number(response.headers.get('content-length')) || 0;
+    }
     const reader = response.body.getReader();
     const chunks = [];
-    let received = 0;
-    message.textContent = localize('Loading engine…', '正在下载浏览器内核…');
-    if (size) progress.max = size;
+    if (expected) progress.max = expected;
     while (true) {
       const { value, done } = await reader.read();
       if (done) break;
-      chunks.push(value);
       received += value.byteLength;
+      if (expected && received > expected) throw new Error('rechrom.bin exceeds the published size');
+      chunks.push(value);
       advanced();
-      if (size) progress.value = received;
+      if (expected) progress.value = received;
       const amount = (received / 1e6).toFixed(2);
-      bytes.textContent = size ? amount + ' / ' + (size / 1e6).toFixed(2) + ' MB' : amount + ' MB';
+      bytes.textContent = expected ? amount + ' / ' + (expected / 1e6).toFixed(2) + ' MB' : amount + ' MB';
     }
+    phase = 'verify';
+    if (!received || (expected && received !== expected)) throw new Error('Incomplete rechrom.bin');
+    const compressed = await new Blob(chunks).arrayBuffer();
+    chunks.length = 0;
+    if (build.sha256) {
+      const hash = await crypto.subtle.digest('SHA-256', compressed);
+      const actual = Array.from(new Uint8Array(hash), b => b.toString(16).padStart(2, '0')).join('');
+      if (actual !== build.sha256) throw new Error('rechrom.bin — SHA-256 mismatch');
+    }
+    signal.throwIfAborted();
+    return compressed;
+  }
+
+  async function download() {
+    // Keep only a build identifier, never partial bytes. A refresh during
+    // download must bypass even an apparently complete cached 200.
+    const pending = 'rechrom.pendingDownload';
+    let reload;
+    try {
+      reload = sessionStorage.getItem(pending) === runtime;
+      sessionStorage.setItem(pending, runtime);
+    } catch { reload = true; }
+    let compressed;
+    try {
+      compressed = await readPackage(controller.signal, reload);
+    } catch (error) {
+      if (failed || (error.status >= 400 && error.status < 500 && error.status !== 408)) throw error;
+      // Discard the entire response. Only this static GET gets one retry.
+      controller.abort();
+      controller = new AbortController();
+      bytes.textContent = '';
+      progress.value = 0;
+      message.textContent = localize('Retrying download…', '正在重新下载…');
+      compressed = await readPackage(controller.signal, true);
+    }
+    try { sessionStorage.removeItem(pending); } catch {}
+    phase = 'decode';
     progress.value = progress.max;
     message.textContent = localize('Preparing engine…', '正在解压内核…');
-    const compressed = new Blob(chunks);
     let decoder;
     try {
       decoder = new DecompressionStream('brotli');
@@ -170,10 +244,10 @@ function mountBrowser() {
       // Many hosts support Brotli over HTTP but not DecompressionStream.
       const brotli = await import('./' + runtime + 'brotli_dec_wasm.js');
       await brotli.default();
-      const wasm = brotli.decompress(new Uint8Array(await compressed.arrayBuffer()));
+      const wasm = brotli.decompress(new Uint8Array(compressed));
       return new Blob([wasm], {type: 'application/wasm'});
     }
-    const stream = compressed.stream().pipeThrough(decoder);
+    const stream = new Blob([compressed]).stream().pipeThrough(decoder);
     return new Response(stream, {headers: {'Content-Type': 'application/wasm'}}).blob();
   }
 
@@ -181,8 +255,10 @@ function mountBrowser() {
     let wasm;
     advanced();
     try {
-      const [{ createBrowser }, binary] = await Promise.all([import('./' + runtime + 'rechrom.js'), download(controller.signal)]);
+      const sdk = import('./' + runtime + 'rechrom.js').catch(error => failure(error, 'sdk'));
+      const [host, binary] = await Promise.all([sdk, download()]);
       if (failed) return;
+      phase = 'boot';
       advanced();
       wasm = URL.createObjectURL(binary);
       message.textContent = localize('Starting Rechrom…', '正在启动 Rechrom…');
@@ -190,6 +266,7 @@ function mountBrowser() {
       // paint callback, so sample a small thumbnail below the tab strip.
       function waitForPage() {
         if (failed) return;
+        phase = 'page';
         advanced();
         const ctx = document.createElement('canvas').getContext('2d', {willReadFrequently: true});
         // Keep the startup timeout active until there is something to show.
@@ -207,6 +284,7 @@ function mountBrowser() {
             if (ink < 5) return setTimeout(check, 100);
           }
           opened = true;
+          phase = 'running';
           stopLoading();
           shell.classList.add('ready');
           home.hidden = false;
@@ -218,7 +296,7 @@ function mountBrowser() {
       }
       // Let the SDK reserve its default heap before spawning Workers. A
       // small override forces repeated shared memory growth during paint.
-      browser = await createBrowser({
+      browser = await host.createBrowser({
         canvas, wasm, transport, url: startURL,
         onFirstFrame: waitForPage,
         onError: failure,
@@ -231,7 +309,11 @@ function mountBrowser() {
     }
   }
   window.addEventListener('pagehide', event => {
-    if (!event.persisted) browser?.dispose();
+    if (event.persisted) return;
+    failed = true;
+    stopLoading();
+    controller.abort();
+    browser?.dispose();
   });
   start();
 }

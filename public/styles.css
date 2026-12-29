@@ -108,8 +108,21 @@ progress::-moz-progress-bar { background: var(--accent); border-radius: 6px; }
 @media (max-width: 345px) {
   .caption { flex-direction: column; align-items: center; min-height: 3.45em; }
 }
+#reason {
+  width: min(100%, 420px);
+  margin: 14px 0 18px;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: white;
+  font: .875rem/1.55 ui-monospace, monospace;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  -webkit-user-select: text;
+  user-select: text;
+}
+.actions { display: flex; align-items: center; gap: 16px; }
 #retry {
-  margin-top: 20px;
   border-radius: 8px;
   background: var(--ink);
   color: white;
@@ -118,6 +131,8 @@ progress::-moz-progress-bar { background: var(--accent); border-radius: 6px; }
 }
 #retry:hover { background: #0a6e79; }
 progress[hidden] + .caption { margin: 0; text-align: center; justify-content: center; }
+.loading:has(#reason:not([hidden])) { justify-content: safe center; }
+.loading:has(#reason:not([hidden])) > * { flex-shrink: 0; }
 dialog {
   width: min(450px, calc(100% - 32px));
   border: none;

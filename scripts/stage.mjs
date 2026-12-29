@@ -17,14 +17,19 @@ if (!/^[a-f0-9]{40}$/.test(revision)) throw new Error('Expected a Rechrom revisi
 
 const files = (await readdir(runtime)).sort().filter(name => name !== 'engine.txt');
 const digest = createHash('sha256');
-for (const name of files) digest.update(name).update(await readFile(resolve(runtime, name)));
+const binary = await readFile(resolve(runtime, 'rechrom.bin'));
+const checksum = createHash('sha256').update(binary).digest('hex');
+for (const name of files) {
+  digest.update(name).update(name === 'rechrom.bin' ? binary : await readFile(resolve(runtime, name)));
+}
 const version = digest.digest('hex').slice(0, 20);
 await mkdir(resolve(runtime, version));
 for (const name of files) await rename(resolve(runtime, name), resolve(runtime, version, name));
 
 const path = resolve(dist, 'index.html');
 let html = await readFile(path, 'utf8');
-html = html.replace('data-runtime="runtime/"', 'data-runtime="runtime/' + version + '/"');
+html = html.replace('data-runtime="runtime/"',
+  `data-runtime="runtime/${version}/" data-size="${binary.length}" data-sha256="${checksum}"`);
 // A stylesheet link in a shadow root does not block paint. Ship the small
 // browser UI stylesheet inside the template so even the first frame is styled.
 const shellCSS = await readFile(resolve(dist, 'styles.css'), 'utf8');
