@@ -3,9 +3,6 @@ import { resolve, dirname, relative, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../public');
-const html = await readFile(resolve(root, 'index.html'), 'utf8');
-const ids = [...html.matchAll(/\bid="([^"]+)"/g)].map(match => match[1]);
-if (new Set(ids).size !== ids.length) throw new Error('Duplicate HTML IDs');
 const files = [];
 async function collect(directory) {
   for (const entry of await readdir(directory, { withFileTypes: true })) {
@@ -16,8 +13,12 @@ async function collect(directory) {
 }
 await collect(root);
 let references = 0;
+let idCount = 0;
 for (const path of files.filter(path => /\.(html|css|svg)$/.test(path))) {
   const source = (await readFile(path, 'utf8')).replace(/url\(\s*(["'])data:[\s\S]*?\1\s*\)/g, '');
+  const ids = [...source.matchAll(/\bid="([^"]+)"/g)].map(match => match[1]);
+  if (new Set(ids).size !== ids.length) throw new Error(`Duplicate IDs in ${path}`);
+  idCount += ids.length;
   const pattern = path.endsWith('.css')
     ? /url\(\s*["']?([^\s)"']+)["']?\s*\)/g
     : /\b(?:src|href)="([^"]+)"/g;
@@ -32,11 +33,31 @@ for (const path of files.filter(path => /\.(html|css|svg)$/.test(path))) {
     }
     const name = decodeURIComponent(value.split(/[?#]/)[0]);
     if (!name) continue;
-    const target = name.startsWith('/') ? resolve(root, '.' + name) : resolve(dirname(path), name);
+    const resource = name.startsWith('/') ? resolve(root, '.' + name) : resolve(dirname(path), name);
+    const target = name.endsWith('/') ? resolve(resource, 'index.html') : resource;
     const within = relative(root, target);
     if (within.startsWith('..' + sep) || within === '..') throw new Error(`Asset escapes public: ${value}`);
     if (!(await stat(target)).isFile()) throw new Error(`Missing asset ${value}`);
     references++;
   }
 }
-console.log(`Site checked: ${files.length} files, ${references} asset references, ${ids.length} unique IDs.`);
+console.log(`Site checked: ${files.length} files, ${references} asset references, ${idCount} IDs.`);
+
+// The runtime is loaded dynamically and does not appear in the HTML asset list.
+const { gunzipSync } = await import('node:zlib');
+const runtime = resolve(root, 'runtime');
+const packed = await readFile(resolve(runtime, 'rechrom.bin'));
+const wasm = gunzipSync(packed);
+if (!WebAssembly.validate(wasm)) throw new Error('Invalid Rechrom Web build');
+const module = new WebAssembly.Module(wasm);
+const required = ['rechrom', 'worker', 'wasi', 'text_input', 'fonts', 'images'];
+if (WebAssembly.Module.imports(module).some(i => i.module === 'intl')) required.push('intl');
+for (const host of required) {
+  if (!(await stat(resolve(runtime, host + '.js'))).isFile()) throw new Error('Missing host: ' + host);
+}
+await stat(resolve(root, 'start/index.html'));
+const headers = await readFile(resolve(root, '_headers'), 'utf8');
+for (const header of ['Cross-Origin-Opener-Policy: same-origin', 'Cross-Origin-Embedder-Policy: require-corp']) {
+  if (!headers.includes(header)) throw new Error('Missing isolation header: ' + header);
+}
+console.log('Validated Rechrom Web and cross-origin isolation headers.');

@@ -1,0 +1,207 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Rechrom</title>
+  <link rel="icon" href="../assets/mark.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="showcase.css">
+  <noscript><style>#inspect, #explore, #lab, .switches, .choices, #return, #assemble, #mutate, .preface, #detail { display: none; }</style></noscript>
+</head>
+<body>
+  <main id="top">
+    <section class="intro" aria-labelledby="headline">
+      <div class="copy">
+        <h1 id="headline" data-box="Heading"><noscript>Meet</noscript><span class="preface">You’re already<br>using</span> <span class="name"><span class="word">Rechrom.</span><svg class="wave" aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="576" height="12" viewBox="0 0 576 12" preserveAspectRatio="none"><path fill="none" stroke="#051d36" stroke-width="1.8" d="M0 6q9 -4 18 0t18 0q9 -4 18 0t18 0q9 -4 18 0t18 0q9 -4 18 0t18 0q9 -4 18 0t18 0q9 -4 18 0t18 0q9 -4 18 0t18 0q9 -4 18 0t18 0q9 -4 18 0t18 0q9 -4 18 0t18 0q9 -4 18 0t18 0q9 -4 18 0t18 0q9 -4 18 0t18 0q9 -4 18 0t18 0q9 -4 18 0t18 0q9 -4 18 0t18 0"/></svg></span></h1>
+        <p id="description" data-box="Paragraph">We’re rebuilding Chromium in Rust. <span id="detail">Rechrom draws this page and the browser around it.</span><noscript>A modular engine for browsers and apps.</noscript></p>
+        <div class="actions"><button id="explore" data-box="Button">Explore modules<svg class="icon" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="M12 4v16m-7-7 7 7 7-7"/></svg></button>
+          <button type="button" id="inspect" class="secondary" aria-pressed="false" data-box="Button">
+            <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M9 3H5a2 2 0 0 0-2 2v4M15 3h4a2 2 0 0 1 2 2v4M3 15v4a2 2 0 0 0 2 2h4M10 10l11 4-5 2-2 5z"/></svg>
+            <span>Inspect layout</span>
+          </button>
+        </div>
+      </div>
+      <figure class="drawing" data-box="Figure" aria-hidden="true">
+        <svg class="blueprint" aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="410" height="440" viewBox="0 0 410 440">
+<g stroke="#d4e4fc" stroke-width="1.05" fill="none">
+ <path d="M78 5v430M162 5v430M246 5v430M330 5v430M5 5h400M5 89h400M5 173h400M5 257h400M5 341h400M5 425h400"/>
+ <ellipse cx="205" cy="224" rx="191" ry="206"/><ellipse cx="85" cy="101" rx="90" ry="96"/>
+</g>
+  <g><g transform="translate(41 66) scale(1.49)">
+  <g transform="translate(-111.5 -66.5) scale(.35)">
+    <path fill="#15919d" d="M519 324V282C519 244 551 211 590 216L849 259C883 265 910 290 910 326V545C910 584 880 609 844 602L790 594V538L830 545C849 549 861 538 861 521V354C861 337 850 327 834 325L597 283C580 280 568 290 568 306V331Z"/>
+    <path fill="#062142" d="M355 388C355 347 386 320 427 327L728 376C757 381 775 403 775 432V476C760 454 745 446 717 441L441 392C422 388 409 399 409 419V575C409 591 418 602 434 605L701 648C714 651 722 645 722 631V461C750 467 775 486 775 512V651C775 692 747 716 710 709L410 660C377 654 355 630 355 595Z"/>
+  </g>
+  </g></g>
+</svg>
+        <span class="under-mark"></span>
+      </figure>
+    </section>
+
+    <section class="row" id="architecture" aria-labelledby="arch-title">
+      <div class="words">
+        <h2 id="arch-title" data-box="Heading">Standalone<br><span>layout engine.</span></h2>
+        <p class="lead">Chromium’s LayoutNG,<br>rebuilt in Rust.</p>
+        <button class="plain" id="mutate" aria-pressed="false" aria-controls="flow"><svg viewBox="0 0 24 24" class="icon" stroke="currentColor" stroke-width="1.75" fill="none" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 5h20v14H2zM2 10h20m-7 0v9"/></svg><span>Change layout</span></button>
+      </div>
+      <figure id="flow" data-box="Layout">
+        <img id="before" src="../assets/layout-0.svg" alt="HTML and CSS enter LayoutNG, which positions three blocks beside a sidebar.">
+        <img id="after" hidden src="../assets/layout-1.svg" alt="A change to the HTML causes LayoutNG to lay out two columns of content.">
+      </figure>
+    </section>
+
+    <section class="row" id="builder" aria-labelledby="build-title">
+      <div class="words">
+        <h2 id="build-title" data-box="Heading">Build your<br><span>own</span> browser.</h2>
+        <p class="lead">Choose your modules.<br>Watch the page take shape.</p>
+        <button id="assemble" class="plain"><svg viewBox="0 0 24 24" class="icon" stroke="currentColor" stroke-width="1.75" fill="none" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 11a8 8 0 1 1 2 6M4 5v6h6"/></svg> Replay assembly</button>
+      </div>
+      <div class="assembly" data-box="Modules">
+        <div class="switches" role="group" aria-label="Preview modules">
+          <button data-part="block" aria-pressed="true" aria-controls="example"><svg class="module-glyph" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="16" height="6" rx="1"/><rect x="4" y="14" width="16" height="6" rx="1"/></svg><span>Block</span></button>
+          <button data-part="text" aria-pressed="true" aria-controls="example"><svg class="module-glyph" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6H20M4 12H17M4 18H13"/></svg><span>Text</span></button>
+          <button data-part="image" aria-pressed="true" aria-controls="example"><svg class="module-glyph" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="8" cy="9" r="1.5"/><path d="M4 18L10 12L14 15L18 10L21 13"/></svg><span>Image</span></button>
+          <button data-part="flex" aria-pressed="true" aria-controls="example"><svg class="module-glyph" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="7" width="4" height="10" rx="1"/><rect x="10" y="7" width="4" height="10" rx="1"/><rect x="17" y="7" width="4" height="10" rx="1"/></svg><span>Flex</span></button>
+          <button data-part="grid" aria-pressed="true" aria-controls="example"><svg class="module-glyph" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="6" height="6" rx="1"/><rect x="14" y="4" width="6" height="6" rx="1"/><rect x="4" y="14" width="6" height="6" rx="1"/><rect x="14" y="14" width="6" height="6" rx="1"/></svg><span>Grid</span></button>
+          <button data-part="ui" aria-pressed="true" aria-controls="example"><svg class="module-glyph" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9H21M7 6.5H8M11 6.5H12"/></svg><span>Window</span></button>
+        </div>
+        <div id="example" class="mini">
+          <div class="inkbar" aria-hidden="true"><i></i><i></i><i></i><span></span></div>
+          <div class="demo-body">
+            <div class="demo-nav"><div><img src="../assets/mark.svg" alt=""><b>Rechrom</b></div><span></span><span></span></div>
+            <div class="cover">
+              <div><b>You’re already using</b><strong>Rechrom.</strong><img class="wave" src="../assets/wave.svg" alt=""></div>
+              <img class="mini-mark" src="../assets/mark.svg" alt="">
+            </div>
+            <div class="demo-links">
+              <button data-go="architecture" aria-label="Go to layout"><svg class="module-glyph" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="6" height="6" rx="1"/><rect x="14" y="4" width="6" height="6" rx="1"/><rect x="4" y="14" width="6" height="6" rx="1"/><rect x="14" y="14" width="6" height="6" rx="1"/></svg><span>Layout</span></button>
+              <button data-go="apps" aria-label="Go to apps"><svg class="module-glyph" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9H21M7 6.5H8M11 6.5H12"/></svg><span>Apps</span></button>
+              <button data-go="lab" aria-label="Go to debug"><svg viewBox="0 0 24 24" class="icon" stroke="currentColor" stroke-width="1.75" fill="none" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 10V4h6M14 4h6v6M4 14v6h6M10 10l11 4-5 2-2 5z"/></svg><span>Debug</span></button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="row" id="apps" aria-labelledby="apps-title">
+      <div class="words">
+        <h2 id="apps-title" data-box="Heading">Build <span>apps.</span></h2>
+        <p class="lead">One codebase.<br>All platforms.</p>
+        <p class="explain">Use HTML, CSS and JavaScript to build with Reon.</p>
+      </div>
+      <div class="platforms" data-box="Platforms">
+        <figure class="source"><div class="inkbar" aria-hidden="true"><i></i><i></i><i></i><span></span></div><div class="editor"><svg class="project-tree" viewBox="0 0 72 112" aria-hidden="true">
+              <rect class="file-highlight" x="24" y="61" width="43" height="22" rx="3" fill="#d9f0ef"/>
+              <g fill="none" stroke="#15919d" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M10 12H18L22 16H32V28H10ZM26 37H34L38 41H48V53H26Z"/>
+                <path d="M15 35V97M15 45H23M15 73H24M15 97H24" stroke="#9cc8cd"/>
+                <path d="M28 64H38L44 70V82H28ZM38 64V70H44M28 88H38L44 94V106H28ZM38 88V94H44"/>
+              </g>
+              <g stroke="#9cc8cd" stroke-width="2.5" stroke-linecap="round"><path d="M50 73H61M50 97H61"/></g>
+            </svg><div class="lines"><i></i><i></i><i></i><i></i><i></i></div></div></figure>
+        <div class="link trunk"></div>
+        <div class="fork"></div>
+        <div class="runtimes"><div><svg class="globe" viewBox="0 0 70 70" aria-hidden="true"><g stroke="currentColor" stroke-width="1.8" fill="none"><circle cx="35" cy="35" r="31"/><ellipse cx="35" cy="35" rx="14" ry="31"/><path d="M4 35h62M10 18h50M10 52h50"/></g></svg>Web</div><div><img src="../assets/mark.svg" alt="">Rechrom</div></div>
+        <svg class="routes" viewBox="0 0 500 50" preserveAspectRatio="none" aria-hidden="true">
+          <path d="M125 0V14Q125 21 118 21H80Q73 21 73 28V50 M375 0V21 M226 50V28Q226 21 233 21H441Q448 21 448 28V50 M339 21V50" stroke="#15919d" stroke-width="1.1" fill="none"/>
+        </svg>
+        <div role="group" aria-label="Platforms" class="devices">
+            <button data-device="web" aria-pressed="false"><span class="screen"><div class="inkbar" aria-hidden="true"><i></i><i></i><i></i><span></span></div><span class="tiny"><img src="../assets/mark.svg" alt=""></span><span class="tile-row"><i></i><i></i><i></i></span><span class="device-text"></span></span><b>Browser</b></button>
+            <button data-device="desktop" aria-pressed="false"><span class="screen"><span class="tiny"><img src="../assets/mark.svg" alt=""></span><span class="tile-row"><i></i><i></i><i></i></span><span class="device-text"></span></span><b>Desktop</b></button>
+            <button data-device="mobile" aria-pressed="false"><span class="screen"><span class="tiny"><img src="../assets/mark.svg" alt=""></span><span class="tile-row"><i></i><i></i><i></i></span><span class="device-text"></span></span><b>Mobile</b></button>
+            <button data-device="tablet" aria-pressed="false"><span class="screen"><span class="tiny"><img src="../assets/mark.svg" alt=""></span><span class="tile-row"><i></i><i></i><i></i></span><span class="device-text"></span></span><b>Tablet</b></button>
+        </div>
+        <p id="target" aria-live="polite">Web · Windows · macOS · Linux · iOS · Android</p>
+      </div>
+    </section>
+    <section id="lab" aria-labelledby="lab-title">
+      <div class="lab-header">
+        <h2 id="lab-title" data-box="Heading">Easy to <span>debug.</span></h2>
+        <p class="lead">Inspect an element.<br>Edit its styles in DevTools.</p>
+      </div>
+      <div class="bench" data-box="DevTools"><div class="inkbar" aria-hidden="true"><i></i><i></i><i></i><span></span></div><div class="bench-inner">
+        <div id="preview">
+          <div class="preview-bar">
+            <div class="steps">
+              <button id="previous" aria-label="Previous module"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="M5 12h14m-8-6-6 6 6 6"/></svg></button>
+              <b>Engine</b>
+              <button id="next" aria-label="Next module"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="M3 12h17m-6-6 6 6-6 6"/></svg></button>
+            </div>
+            <div class="sizes" role="group" aria-label="Screen size">
+              <button data-screen="desktop" aria-pressed="true" aria-label="Desktop"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="M2 4h20v13H2zM12 17v4m-5 0h10"/></svg></button>
+              <button data-screen="mobile" aria-pressed="false" aria-label="Mobile"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="M6 2h12v20H6zM11 19h2"/></svg></button>
+            </div>
+          </div>
+          <div class="viewport">
+            <article id="module">
+              <img data-map="0" hidden src="../assets/code.svg" alt="QuickJS symbol" width="500" height="204">
+              <img data-map="1" id="map" src="../assets/boxes.svg" alt="LayoutNG boxes" width="500" height="204">
+              <img data-map="2" hidden src="../assets/tiles.svg" alt="Raster tiles" width="500" height="204">
+              <h3 id="title">LayoutNG</h3>
+              <p id="stats"><span id="input">DOM</span> → <span id="output">Layout</span></p>
+              <button id="save" aria-pressed="false"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="M6 3h12v18l-6-4-6 4z"/></svg><span>Save</span></button>
+            </article>
+          </div>
+        </div>
+
+        <div class="tools">
+          <div class="tool-pane" id="pane-devtools">
+            <div class="tool-heading"><h3>Elements</h3><button id="reset"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="M3 11a9 9 0 1 1 3 8m-3-8V5m0 6h6"/></svg>Reset</button></div>
+            <div class="tree" role="group" aria-label="Select an element">
+              <div class="root-line">⌄ <em>&lt;article</em> <i>id</i>="module"<em>&gt;</em></div>
+              <button data-node="map"><em>&lt;img</em> <i>alt</i>="<span id="tree-map">LayoutNG boxes</span>"<em>&gt;</em></button>
+              <button data-node="title" aria-pressed="true"><em>&lt;h3&gt;</em><span id="tree-title">LayoutNG</span><em>&lt;/h3&gt;</em></button>
+              <button data-node="stats"><em>&lt;p&gt;</em><span id="tree-stats">DOM → Layout</span><em>&lt;/p&gt;</em></button>
+              <button data-node="save"><em>&lt;button&gt;</em><span id="tree-save">Save</span><em>&lt;/button&gt;</em></button>
+              <div class="root-line">  <em>&lt;/article&gt;</em></div>
+            </div>
+            <div class="style-title"><h3>Styles</h3><output id="measure"></output></div>
+            <div class="property"><code id="property">font-size</code><div class="stepper"><button id="smaller" aria-label="Decrease value">−</button><output id="value">28px</output><button id="larger" aria-label="Increase value">+</button></div></div>
+            <div class="property"><code id="paint-property">color</code>
+              <div id="swatches" role="group" aria-label="Text color"><button aria-label="Navy" data-color="#062142"></button><button aria-label="Teal" data-color="#087e86"></button><button aria-label="Violet" data-color="#6447ab"></button></div>
+              <button id="dim" aria-pressed="false" hidden>Dim image</button>
+            </div>
+          </div>
+        </div>
+      </div>
+      </div>
+      <div class="wires" aria-hidden="true">
+        <img src="../assets/mark.svg" alt="">
+        <svg viewBox="0 0 720 50" preserveAspectRatio="none"><path d="M360 0V50M1 50V28Q1 21 8 21H712Q719 21 719 28V50" fill="none" stroke="#15919d" stroke-width="1.2"/></svg>
+      </div>
+      <div class="automate" id="automation">
+          <div class="tool-pane" id="pane-scrape">
+            <div class="tool-heading"><h3>Web scraping</h3></div>
+            <p>Extract module data as JSON.</p>
+            <div class="field-buttons" role="group" aria-label="Fields to extract">
+              <button aria-pressed="true" data-field="title">Title</button>
+              <button aria-pressed="true" data-field="input">Input</button>
+              <button aria-pressed="true" data-field="output">Output</button>
+            </div>
+            <pre id="json" aria-live="polite"></pre>
+            <button id="extract" class="run">Extract data <svg class="icon" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="M3 12h17m-6-6 6 6-6 6"/></svg></button>
+          </div>
+          <div class="tool-pane" id="pane-tests">
+            <div class="tool-heading"><h3>Automated tests</h3></div>
+            <p>Run checks on the live page.</p>
+            <div id="checks"><div class="result-line"><i>·</i><span>Module has a name</span><b>Ready</b></div><div class="result-line"><i>·</i><span>Image has alt text</span><b>Ready</b></div><div class="result-line"><i>·</i><span>Save button toggles</span><b>Ready</b></div><div class="result-line"><i>·</i><span>Original state restored</span><b>Ready</b></div></div>
+            <button class="run" id="run-tests"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="M6 4v16l13-8z"/></svg>Run tests</button><output id="test-score" aria-live="polite">4 checks</output>
+          </div>
+          <div class="tool-pane" id="pane-agent">
+            <div class="tool-heading"><h3>Agent access</h3></div>
+            <p>Find controls by role and name.</p>
+            <pre id="snapshot" aria-live="polite"></pre>
+            <button class="run" id="activate">Click “Save” <svg class="icon" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="M3 12h17m-6-6 6 6-6 6"/></svg></button>
+          </div>
+      </div>
+    </section>
+    <footer id="foot"><div class="signature"><img src="../assets/mark.svg" alt=""> Rechrom</div>
+        <a id="guide" href="../guide/"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="M12 6c-3-2-6-2-10-1v14c4-1 7-1 10 1 3-2 6-2 10-1V5c-4-1-7-1-10 1v14"/></svg> Engine guide</a>
+        <button id="return" class="secondary">Back to top <svg class="icon" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="M12 20V4m-7 7 7-7 7 7"/></svg></button>
+      </footer>
+    <output id="dimensions" aria-live="polite" hidden></output>
+  </main>
+  <script src="../client.js"></script>
+  <script src="showcase.js"></script>
+</body>
+</html>

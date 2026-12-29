@@ -1,6 +1,15 @@
 # Rechrom website
 
-Official Rechrom landing page. Static HTML, CSS, SVG and JavaScript.
+The official homepage runs Rechrom Web in a canvas. Its first tab opens
+`/start/`, the product overview. Visitors already running Rechrom go directly
+to the overview, with no second engine download. The page recognizes a
+`Rechrom/<version>` token or a matching User-Agent Client Hint brand in
+the guest navigator. A URL fragment cannot enable the "already using" message.
+
+Browsers without the required WebAssembly and isolation features also open
+`/start/` and see "Meet Rechrom." The same page works with JavaScript disabled.
+UA detection controls presentation only. A custom SDK `userAgent` replaces
+the default identity, so a custom browser may opt out of the Rechrom wording.
 
 Live site: https://rechrom.dev/
 
@@ -10,16 +19,36 @@ Production is hosted on Cloudflare Pages. The GitHub Actions workflow requires t
 
 ## Development
 
-Use Node.js 22 or newer and Python 3. No npm install or build is required.
+Use Node.js 22+, Python 3 and rustup. Clone the [engine](https://github.com/rechrom/rechrom)
+beside this checkout. The build script uses the engine's pinned Rust toolchain
+and Binaryen 130 to produce a QuickJS Web build with host image decoding.
+It packages the SDK files and gzip-compressed WebAssembly module together
+in `public/runtime/`. These generated files are ignored by Git.
 
 ```sh
+git clone --depth=1 https://github.com/rechrom/rechrom.git ../rechrom
+npm run build:web -- ../rechrom
 npm run check
 npm run dev
 ```
 
-Open http://localhost:4317. If the existing preview occupies that port, use `python3 -m http.server 4318 --directory public`.
+If you have already built the matching SDK, use `npm run pack:web -- ../rechrom/target/web`.
+The local server at http://localhost:4317 sends the isolation headers in
+`public/_headers`. To work on the overview alone, run the server and open
+http://localhost:4317/start/ without first building the engine.
 
-Edit files in `public/`. The seven sections cover the engine, modular browser assembly, app platforms, footprint targets, web technologies and extension concepts. Performance figures and future platform capabilities are estimates or development targets, not published benchmark results.
+Run `CHROMIUM=/path/to/chromium python3 scripts/smoke.py` with Python Playwright
+installed. It checks both entry routes and navigates back to the homepage
+from inside the actual WebAssembly browser.
+
+## Interactive examples
+
+The module switches illustrate how layout and browser controls affect a
+miniature homepage. They do not recompile the engine. The inspector measures
+live element bounds. The DevTools, extraction, test and agent examples operate
+on a local sample document. They expose `window.rechromDemo` inside the
+overview, with `scrape()`, `snapshot()`, `runTests()` and `activate('button', 'Save')`.
+The desktop debugger is documented [in the engine repository](https://github.com/rechrom/rechrom/tree/main/crates/browser/devtools).
 
 ## Deployment
 
@@ -30,6 +59,17 @@ Production branch: `main`. Deployment directory: `public/`. Cloudflare Pages pro
    - `CLOUDFLARE_ACCOUNT_ID`
    - `CLOUDFLARE_API_TOKEN`
 3. Push to `main` or manually run **Cloudflare Pages** in the Actions tab.
+
+The workflow looks up the current head of `rechrom/rechrom` main at the start
+of each run. It uses that revision throughout the build, caches the runtime by
+revision and build recipe, then passes the tested artifact to a separate
+deployment job. No revision needs to be entered by hand.
+
+A scheduled run at minutes 12 and 42 of each hour compares the latest engine
+revision with [the one in production](https://rechrom.dev/runtime/engine.txt).
+An equal revision skips the build and deploy jobs. Other triggers always run
+the checks. GitHub may delay scheduled runs. A failed check leaves the previous
+deployment active. A manual run on main refreshes the site on demand.
 
 The first deployment automatically creates `rechrom-website` with production branch `main`. Subsequent deployments reuse it. An existing Git-integrated project or a different production branch is rejected without modifying its configuration.
 
@@ -51,7 +91,7 @@ Verification on October 1, 2026: both registrars saved the new nameservers, both
 
 ## Site links
 
-The GitHub links point to the Rechrom organization. Docs and the Reon app framework entry remain marked as coming soon until their sites exist.
+The host links to the [engine](https://github.com/rechrom/rechrom) and [build guide](https://github.com/rechrom/rechrom/blob/main/docs/running.md). The in-browser guide is served from the same origin as the homepage.
 
 ## Assets
 

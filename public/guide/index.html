@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Engine guide</title>
+  <link rel="icon" href="../assets/mark.svg" type="image/svg+xml">
+  <style>
+    * { box-sizing: border-box; }
+    body { margin: 0; font: 16px/1.5 system-ui, sans-serif; background: #fff; color: #062142; }
+    main { display: flex; justify-content: center; padding: 18vh 22px 40px; }
+    section { width: 100%; max-width: 520px; text-align: center; }
+    img { display: block; margin: 0 auto; }
+    a { color: #096f7a; text-decoration: none; padding: 8px; }
+    a:hover { text-decoration: underline; }
+    h1 { font-size: 36px; letter-spacing: -1.6px; line-height: 1.1; margin: 18px 0 12px; }
+    p { font-size: 18px; margin: 0; color: #526574; }
+    form { margin: 32px 0 20px; position: relative; }
+    form svg { position: absolute; top: 16px; left: 17px; color: #627787; }
+    input { display: block; width: 100%; height: 52px; background: white; border: 1px solid #c9d6df;
+      color: #062142; font: inherit; padding: 0 16px 0 48px; border-radius: 12px; }
+    input:focus { outline: 2px solid #15919d; outline-offset: -1px; }
+    nav { display: flex; justify-content: center; gap: 28px; }
+    button { font: inherit; color: #096f7a; background: transparent; border: none; padding: 8px 0; cursor: pointer; }
+    button:hover { text-decoration: underline; }
+    article { text-align: left; }
+    h2 { font-size: 22px; margin: 20px 0 7px; }
+    article p { font-size: 16px; }
+    @media(max-width:420px) { nav { gap: 19px; } h1 { font-size: 32px; } p { font-size: 16px; } }
+    @media(max-height:600px) { main { padding-top: 32px; } }
+  </style>
+  <noscript><style>form, nav { display: none; }</style></noscript>
+</head>
+<body>
+  <main>
+    <section>
+      <img src="../assets/mark.svg" width="80" height="69" alt="">
+      <h1>Engine guide</h1>
+      <a id="back" href="../start/">Back to overview</a>
+      <noscript><p><a href="https://github.com/rechrom/rechrom/tree/main/apps/rechrom_web#embed">Web embedding guide</a></p></noscript>
+      <form role="search">
+        <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" stroke="currentColor" fill="none" stroke-width="2" stroke-linecap="round"><circle cx="10.5" cy="10.5" r="7.5"/><path d="M16 16l5 5"/></svg>
+        <input type="search" aria-label="Search the Rechrom guide" placeholder="Search the Rechrom guide" autocomplete="off">
+      </form>
+      <nav><button>Engine</button><button>Embedding</button><button>Platforms</button></nav>
+      <div id="result" aria-live="polite"></div>
+    </section>
+  </main>
+  <script>
+    const guide = [
+      ['Engine', 'Rechrom parses HTML, resolves CSS styles and lays out each element in Rust. Its compositor reuses rendered tiles as you scroll.'],
+      ['Embedding', 'On the web, createBrowser connects Rechrom to a canvas. The engine runs on WebAssembly and handles input, JavaScript and rendering.'],
+      ['Platforms', 'The same Rust engine powers desktop, Android, iOS and web builds. Each host provides the window, input and system services.'],
+      ['JavaScript', 'Rechrom uses QuickJS to run JavaScript. When a script updates the document, Rechrom lays out and paints the changes.'],
+      ['Layout', 'Rechrom implements Chromium’s LayoutNG approach to sizing and positioning elements. Resize this window to see the page adjust.'],
+      ['Getting started', 'Visit github.com/rechrom/rechrom for build instructions, source code and issue tracking.']
+    ];
+    const input = document.querySelector('input');
+    const result = document.getElementById('result');
+    function search(term) {
+      const query = term.trim().toLowerCase();
+      result.textContent = '';
+      if (!query) return;
+      for (const [title, text] of guide) {
+        if (!(title + ' ' + text).toLowerCase().includes(query)) continue;
+        const article = document.createElement('article');
+        article.innerHTML = '<h2>' + title + '</h2><p>' + text + '</p>';
+        result.appendChild(article);
+      }
+      if (!result.firstChild) result.textContent = 'No matching topics.';
+    }
+    for (const button of document.querySelectorAll('button')) {
+      button.addEventListener('click', () => {
+        input.value = input.value === button.textContent ? '' : button.textContent;
+        search(input.value);
+      });
+    }
+    input.addEventListener('input', () => search(input.value));
+    document.querySelector('form').addEventListener('submit', event => { event.preventDefault(); search(input.value); });
+  </script>
+</body>
+</html>

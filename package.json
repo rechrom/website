@@ -3,8 +3,12 @@
   "private": true,
   "version": "0.1.0",
   "scripts": {
-    "check": "node --check public/script.js && node --check scripts/ensure-pages-project.mjs && node scripts/check-site.mjs",
-    "dev": "python3 -m http.server 4317 --directory public"
+    "check": "node --check scripts/pack-web.mjs && node --check public/script.js && node --check public/start/showcase.js && node --check scripts/ensure-pages-project.mjs && node --test scripts/client.test.mjs && node scripts/check-site.mjs",
+    "dev": "python3 scripts/serve.py",
+    "build:web": "bash scripts/build-web.sh",
+    "pack:web": "node scripts/pack-web.mjs"
   },
-  "engines": { "node": ">=22" }
+  "engines": {
+    "node": ">=22"
+  }
 }
