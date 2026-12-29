@@ -1,10 +1,4 @@
-@font-face {
-  font-family: Inter;
-  src: url("assets/inter.woff2") format("woff2");
-  font-weight: 100 900;
-  font-display: swap;
-}
-:root {
+:host {
   --ink: #062142;
   --muted: #516372;
   --accent: #15919d;
@@ -12,7 +6,7 @@
   --line: #dce4e9;
 }
 * { box-sizing: border-box; }
-body {
+:host {
   margin: 0;
   background: var(--surface);
   color: var(--ink);
@@ -44,11 +38,11 @@ header { padding: 0 clamp(22px, 3vw, 52px); height: 62px; flex: none; z-index: 1
 nav { margin-left: auto; font-size: .9375rem; font-weight: 500; gap: 30px; }
 #home { font-size: 1.125rem; font-weight: 650; letter-spacing: -.035em; }
 #expand { min-width: 32px; }
-body.ready { background: white; }
-.ready header { height: 62px; padding: 0 22px; border-bottom: 1px solid var(--line); }
+:host(.ready) { background: white; }
+:host(.ready) header { height: 62px; padding: 0 22px; border-bottom: 1px solid var(--line); }
 main { flex: 1; min-height: 0; }
 canvas { width: 100%; height: 100%; display: block; outline-offset: -2px; }
-body:not(.ready) canvas { visibility: hidden; }
+:host(:not(.ready)) canvas { visibility: hidden; }
 .loading {
   position: fixed;
   inset: 0;
@@ -120,7 +114,7 @@ main:fullscreen { background: white; }
 @media (max-width: 600px) {
   header { padding: 0 18px; height: 54px; }
   nav { font-size: .9rem; gap: 19px; }
-  .ready header { padding: 0 12px; height: 54px; }
+  :host(.ready) header { padding: 0 12px; height: 54px; }
   #home { font-size: 0; gap: 0; }
   nav a img { display: none; }
   .loading > img { width: 76px; height: auto; }

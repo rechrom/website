@@ -13,5 +13,10 @@ function shouldEmbed(host) {
   return !isRechrom(host.navigator) &&
     !!(host.crossOriginIsolated && host.SharedArrayBuffer && host.Worker &&
        host.WebAssembly && host.WebAssembly.compileStreaming &&
-       host.DecompressionStream && host.Promise.withResolvers);
+       host.Promise.withResolvers);
+}
+
+// Decide before first paint. The URL is identical in the host and guest.
+if (typeof document !== 'undefined' && shouldEmbed(window)) {
+  document.documentElement.classList.add('embed');
 }

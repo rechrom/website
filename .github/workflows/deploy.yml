@@ -6,7 +6,7 @@ on:
   pull_request:
   workflow_dispatch:
   schedule:
-    - cron: '12,42 * * * *'
+    - cron: '17 4 * * *'
 
 permissions:
   contents: read
@@ -58,7 +58,7 @@ jobs:
         id: runtime
         with:
           path: public/runtime
-          key: rechrom-web-${{ env.ENGINE_REVISION }}-${{ hashFiles('scripts/build-web.sh', 'scripts/pack-web.mjs') }}
+          key: rechrom-web-${{ env.ENGINE_REVISION }}-${{ hashFiles('scripts/build-web.sh', 'scripts/pack-web.mjs', 'package-lock.json') }}
       - if: steps.runtime.outputs.cache-hit != 'true'
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
@@ -68,21 +68,24 @@ jobs:
           persist-credentials: false
       - if: steps.runtime.outputs.cache-hit != 'true'
         name: Build the matching WebAssembly module and Web SDK
-        run: npm run build:web -- engine
+        run: |
+          npm ci --ignore-scripts --no-audit --no-fund
+          npm run build:web -- engine
       - name: Validate site and runtime
         run: |
           test "$(cat public/runtime/engine.txt)" = "$ENGINE_REVISION"
           npm run check
+          node scripts/stage.mjs
       - name: Exercise the shipped browser
         run: |
           python3 -m venv "$RUNNER_TEMP/smoke"
           "$RUNNER_TEMP/smoke/bin/pip" install playwright==1.56.0
-          CHROMIUM="$(command -v google-chrome)" "$RUNNER_TEMP/smoke/bin/python" scripts/smoke.py
+          SITE_DIR=dist CHROMIUM="$(command -v google-chrome)" "$RUNNER_TEMP/smoke/bin/python" scripts/smoke.py
       - if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
-          name: runtime
-          path: public/runtime/
+          name: website
+          path: dist/
           if-no-files-found: error
           retention-days: 1
           compression-level: 0
@@ -103,8 +106,8 @@ jobs:
           node-version: '22'
       - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
         with:
-          name: runtime
-          path: public/runtime
+          name: website
+          path: dist
       - name: Ensure Direct Upload project exists
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
@@ -116,5 +119,5 @@ jobs:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           wranglerVersion: '4.145.0'
-          command: pages deploy public --project-name=rechrom-website --branch=main
+          command: pages deploy dist --project-name=rechrom-website --branch=main
           gitHubToken: ${{ secrets.GITHUB_TOKEN }}

@@ -6,7 +6,7 @@ import { runInNewContext } from 'node:vm';
 const script = await readFile(new URL('../public/client.js', import.meta.url), 'utf8');
 const { isRechrom, shouldEmbed } = runInNewContext(script + '\n({ isRechrom, shouldEmbed })');
 const supported = {
-  Worker: class {}, SharedArrayBuffer, WebAssembly, Promise, DecompressionStream,
+  Worker: class {}, SharedArrayBuffer, WebAssembly, Promise,
   crossOriginIsolated: true, navigator: {userAgent: 'Mozilla/5.0 Chrome/154.0.0.0 Safari/537.36'},
 };
 
@@ -32,7 +32,7 @@ test('regular browsers can launch the Web build and hashes cannot impersonate Re
 });
 
 test('unsupported hosts go straight to the product page', () => {
-  for (const key of ['crossOriginIsolated', 'SharedArrayBuffer', 'Worker', 'WebAssembly', 'DecompressionStream']) {
+  for (const key of ['crossOriginIsolated', 'SharedArrayBuffer', 'Worker', 'WebAssembly']) {
     assert.equal(shouldEmbed({...supported, [key]: undefined}), false);
   }
   assert.equal(shouldEmbed({...supported, Promise: {}}), false);

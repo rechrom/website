@@ -44,18 +44,19 @@ for (const path of files.filter(path => /\.(html|css|svg)$/.test(path))) {
 console.log(`Site checked: ${files.length} files, ${references} asset references, ${idCount} IDs.`);
 
 // The runtime is loaded dynamically and does not appear in the HTML asset list.
-const { gunzipSync } = await import('node:zlib');
+const { brotliDecompressSync } = await import('node:zlib');
 const runtime = resolve(root, 'runtime');
 const packed = await readFile(resolve(runtime, 'rechrom.bin'));
-const wasm = gunzipSync(packed);
+const wasm = brotliDecompressSync(packed);
 if (!WebAssembly.validate(wasm)) throw new Error('Invalid Rechrom Web build');
 const module = new WebAssembly.Module(wasm);
-const required = ['rechrom', 'worker', 'wasi', 'text_input', 'fonts', 'images'];
+const required = ['rechrom', 'worker', 'wasi', 'text_input', 'fonts', 'images', 'brotli_dec_wasm'];
 if (WebAssembly.Module.imports(module).some(i => i.module === 'intl')) required.push('intl');
 for (const host of required) {
   if (!(await stat(resolve(runtime, host + '.js'))).isFile()) throw new Error('Missing host: ' + host);
 }
-await stat(resolve(root, 'start/index.html'));
+await stat(resolve(runtime, 'brotli_dec_wasm_bg.wasm'));
+await stat(resolve(root, 'index.html'));
 const headers = await readFile(resolve(root, '_headers'), 'utf8');
 for (const header of ['Cross-Origin-Opener-Policy: same-origin', 'Cross-Origin-Embedder-Policy: require-corp']) {
   if (!headers.includes(header)) throw new Error('Missing isolation header: ' + header);

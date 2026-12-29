@@ -1,0 +1,34 @@
+// Cloudflare may impose a browser cache TTL on scripts and binary assets.
+// Serve one immutable SDK directory so relative worker and module imports
+// always use the same build as the wasm file, including on repeat visits.
+import { createHash } from 'node:crypto';
+import { cp, mkdir, readFile, readdir, rename, rm, writeFile } from 'node:fs/promises';
+import { dirname, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const root = fileURLToPath(new URL('..', import.meta.url));
+const dist = resolve(root, 'dist');
+const runtime = resolve(dist, 'runtime');
+await rm(dist, { recursive: true, force: true });
+await cp(resolve(root, 'public'), dist, { recursive: true });
+const revision = (await readFile(resolve(runtime, 'engine.txt'), 'utf8')).trim();
+if (!/^[a-f0-9]{40}$/.test(revision)) throw new Error('Expected a Rechrom revision');
+
+const files = (await readdir(runtime)).sort().filter(name => name !== 'engine.txt');
+const digest = createHash('sha256');
+for (const name of files) digest.update(name).update(await readFile(resolve(runtime, name)));
+const version = digest.digest('hex').slice(0, 20);
+await mkdir(resolve(runtime, version));
+for (const name of files) await rename(resolve(runtime, name), resolve(runtime, version, name));
+
+const path = resolve(dist, 'index.html');
+let html = await readFile(path, 'utf8');
+html = html.replace('data-runtime="runtime/"', 'data-runtime="runtime/' + version + '/"');
+const paths = html.matchAll(/(?:src|href)="([.\/\w-]+\.(?:css|js))"/g);
+for (const [, asset] of paths) {
+  const bytes = await readFile(resolve(dirname(path), asset));
+  const id = createHash('sha256').update(bytes).digest('hex').slice(0, 12);
+  html = html.replace('"' + asset + '"', '"' + asset + '?v=' + id + '"');
+}
+await writeFile(path, html);
+console.log('Prepared Rechrom', revision, 'in runtime/' + version);

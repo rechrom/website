@@ -2,6 +2,7 @@
 
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from urllib.parse import urlsplit
 from argparse import ArgumentParser
 
 PUBLIC = Path(__file__).resolve().parents[1] / "public"
@@ -10,6 +11,14 @@ PUBLIC = Path(__file__).resolve().parents[1] / "public"
 class Handler(SimpleHTTPRequestHandler):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, directory=str(PUBLIC), **kwargs)
+
+    def do_GET(self):
+        if urlsplit(self.path).path in {"/start", "/start/"}:
+            self.send_response(301)
+            self.send_header("Location", "/")
+            self.end_headers()
+            return
+        super().do_GET()
 
     def end_headers(self):
         self.send_header("Cross-Origin-Opener-Policy", "same-origin")

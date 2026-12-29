@@ -1,16 +1,19 @@
-"""Check both routes and a genuine revisit inside the WebAssembly browser."""
+"""Check both modes of the homepage and a genuine revisit inside the WebAssembly browser."""
 import os
 import threading
 from http.server import ThreadingHTTPServer
+from pathlib import Path
 from urllib.parse import urlsplit
 
 from playwright.sync_api import sync_playwright
 
-from serve import Handler
+import serve
 
 
 def main():
-    with ThreadingHTTPServer(("127.0.0.1", 0), Handler) as server, sync_playwright() as pw:
+    if "SITE_DIR" in os.environ:
+        serve.PUBLIC = Path(os.environ["SITE_DIR"]).resolve()
+    with ThreadingHTTPServer(("127.0.0.1", 0), serve.Handler) as server, sync_playwright() as pw:
         threading.Thread(target=server.serve_forever, daemon=True).start()
         origin = f"http://127.0.0.1:{server.server_port}"
         chrome = pw.chromium.launch(executable_path=os.getenv("CHROMIUM"))
@@ -25,29 +28,34 @@ def main():
         direct = chrome.new_page(user_agent="Mozilla/5.0 Rechrom/154.0.0.0")
         observe(direct)
         direct.goto(origin + "/?from=app#top", wait_until="commit")
-        direct.wait_for_url(origin + "/start/?from=app#top")
+        direct.wait_for_load_state("load")
+        assert direct.url == origin + "/?from=app#top"
         assert "already" in direct.locator("#headline").inner_text()
         direct.close()
 
         plain = chrome.new_page()
         observe(plain)
-        plain.goto(origin + "/start/#live")
+        plain.add_init_script("Object.defineProperty(window, 'crossOriginIsolated', {value:false})")
+        plain.goto(origin + "/#live")
         assert "Meet" in plain.locator("#headline").inner_text()
         assert not any(path.startswith("/runtime/") for path in seen), seen
         plain.close()
 
         page = chrome.new_page(viewport={"width": 1200, "height": 800})
         observe(page)
-        with page.expect_request_finished(lambda r: r.url == origin + "/start/showcase.js"):
-            page.goto(origin + "/")
-            page.wait_for_selector("body.ready")
+        page.goto(origin + "/")
+        page.wait_for_selector(".ready")
+        assert seen.count("/") == 4, seen  # direct, plain, host, guest
+        assert not any(path.startswith("/start") for path in seen)
         page.wait_for_function("typeof browser !== 'undefined' && !!browser")
-        # The real guest loads the homepage again inside its own tab.
-        # Check both the redirect and the absence of another SDK download.
-        with page.expect_request(lambda r: r.url == origin + "/start/?visit=again"):
-            page.evaluate("browser.navigate(location.origin + '/?visit=again')")
-        assert seen.count("/runtime/rechrom.bin") == 1, seen
-        assert seen.count("/runtime/rechrom.js") == 1, seen
+        # A new guest navigation must stay at the root with no nested SDK.
+        with page.expect_request_finished(lambda r: urlsplit(r.url).path == "/showcase.js"):
+            with page.expect_request(lambda r: r.url == origin + "/?visit=again"):
+                page.evaluate("browser.navigate(location.origin + '/?visit=again')")
+        assert seen.count("/") == 5, seen
+        assert not any(path.startswith("/start") for path in seen)
+        assert sum(path.endswith("/rechrom.bin") for path in seen) == 1, seen
+        assert sum(path.endswith("/rechrom.js") for path in seen) == 1, seen
         assert not errors, errors
         page.evaluate("browser.dispose()")
         chrome.close()
