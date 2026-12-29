@@ -230,7 +230,6 @@
       <canvas aria-label="Rechrom browser, running locally in WebAssembly"></canvas>
       <aside id="outside" role="status" hidden>
         <span></span>
-        <a target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer">Open in a new tab ↗</a>
         <button type="button" aria-label="Dismiss">×</button>
       </aside>
       <section class="loading" aria-labelledby="name">
@@ -255,7 +254,7 @@
       <img src="assets/mark.svg" width="54" height="47" alt="">
       <h2 id="about-title">Rebuilding Chromium in Rust.</h2>
       <p>Rechrom is a modular browser engine for browsers and apps. It renders this site inside your browser using WebAssembly.</p>
-      <p>Rechrom Web can read public pages that allow cross-origin requests. Other sites can open in a new tab.</p>
+      <p>Public pages open through a read-only relay. External URLs go to the relay. Sign-ins and form submissions are unavailable.</p>
       <a href="https://github.com/rechrom/rechrom/tree/main/apps/rechrom_web#embed" target="_blank" rel="noopener">Web embedding guide</a>
     </dialog>
   </template>

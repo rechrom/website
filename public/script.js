@@ -29,13 +29,13 @@ function mountBrowser() {
   let failed = false;
 
   const outside = select('#outside');
-  const link = select('#outside a');
+  const relay = createRelay();
   const dismiss = select('#outside button');
-  link.textContent = localize('Open in a new tab ↗', '在新标签页打开 ↗');
   dismiss.setAttribute('aria-label', localize('Dismiss', '关闭'));
   dismiss.onclick = () => { outside.hidden = true; };
   let navigation = 0;
   const transport = {
+    close: relay.close,
     async start({ url, method, headers, signal }) {
       const target = new URL(url);
       const documentRequest = headers.some(([name, value]) =>
@@ -43,17 +43,16 @@ function mountBrowser() {
       if (documentRequest) {
         navigation++;
         outside.hidden = true;
-        link.removeAttribute('href');
       }
       const current = navigation;
       if (!['https:', 'http:'].includes(target.protocol) || target.username || target.password ||
           (method !== 'GET' && method !== 'HEAD')) throw new TypeError('Expected a public page');
 
       try {
-        // The outer browser owns credentials and CORS. Never expose a redirected
-        // response to the guest under the original URL's security origin.
+        if (target.origin !== location.origin) return await relay.start({url, method, headers, signal});
+        if (target.pathname.startsWith('/proxy/')) throw new Error('Reserved path');
         return await fetch(target, {
-          method, signal, mode: 'cors', credentials: 'omit', redirect: 'error',
+          method, signal, mode: 'same-origin', credentials: 'omit', redirect: 'error',
           referrerPolicy: 'no-referrer',
           headers: headers.filter(([name]) => name.toLowerCase() === 'accept'),
         });
@@ -61,7 +60,6 @@ function mountBrowser() {
         if (documentRequest && current === navigation && !signal.aborted && target.origin !== location.origin) {
           select('#outside span').textContent = localize(
             'Rechrom Web couldn’t load ' + target.host + '.', 'Rechrom Web 无法直接加载 ' + target.host + '。');
-          link.href = target.href;
           outside.hidden = false;
         }
         throw error;
@@ -198,4 +196,63 @@ function mountBrowser() {
     if (!event.persisted) browser?.dispose();
   });
   start();
+}
+
+// Same per-hop transport as examples/browser-in-browser/proxy.mjs. Open a
+// short-lived session only on the first external request, without heartbeats.
+function createRelay() {
+  const options = {mode: 'same-origin', credentials: 'omit', redirect: 'error',
+    referrerPolicy: 'same-origin', cache: 'no-store'};
+  let opening;
+  let closed = false;
+  async function open() {
+    const response = await fetch('/proxy/session', {
+      ...options, method: 'POST', signal: AbortSignal.timeout(10000),
+    });
+    if (!response.ok) throw new Error('Relay session failed (' + response.status + ')');
+    return response.json();
+  }
+  function session() {
+    if (!opening) {
+      opening = open().catch(error => {
+        opening = undefined;
+        throw error;
+      });
+    }
+    return opening;
+  }
+  return {
+    async start({method, url, headers, signal}) {
+      const fields = headers.filter(([name]) =>
+        /^(accept|accept-language|user-agent|range|if-none-match|if-modified-since)$/i.test(name));
+      const exchange = btoa(JSON.stringify({method, url, headers: fields}));
+      for (let attempt = 0; attempt < 2; attempt++) {
+        if (closed) throw new Error('Relay closed');
+        signal.throwIfAborted();
+        const pending = session();
+        const {token} = await pending;
+        if (closed) throw new Error('Relay closed');
+        const response = await fetch('/proxy/exchange', {
+          ...options, method: 'POST', signal,
+          headers: {'X-Rechrom-Session': token, 'X-Rechrom-Exchange': exchange},
+        });
+        if (response.status === 410) {
+          if (opening === pending) opening = undefined;
+          continue;
+        }
+        const encoded = response.headers.get('X-Rechrom-Exchange');
+        if (!response.ok || !encoded) throw new Error('Relay exchange failed (' + response.status + ')');
+        const head = JSON.parse(atob(encoded));
+        return {status: head.status, statusText: head.statusText, headers: head.headers, body: response.body};
+      }
+      throw new Error('Relay session expired');
+    },
+    close() {
+      if (closed) return;
+      closed = true;
+      if (opening) opening.then(({token}) => fetch('/proxy/session', {
+        ...options, method: 'DELETE', keepalive: true, headers: {'X-Rechrom-Session': token},
+      })).catch(() => {});
+    },
+  };
 }

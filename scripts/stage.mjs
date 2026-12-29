@@ -2,7 +2,7 @@
 // Serve one immutable SDK directory so relative worker and module imports
 // always use the same build as the wasm file, including on repeat visits.
 import { createHash } from 'node:crypto';
-import { cp, mkdir, readFile, readdir, rename, rm, writeFile } from 'node:fs/promises';
+import { copyFile, cp, mkdir, readFile, readdir, rename, rm, writeFile } from 'node:fs/promises';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -11,6 +11,7 @@ const dist = resolve(root, 'dist');
 const runtime = resolve(dist, 'runtime');
 await rm(dist, { recursive: true, force: true });
 await cp(resolve(root, 'public'), dist, { recursive: true });
+await copyFile(resolve(root, 'relay/worker.mjs'), resolve(dist, '_worker.js'));
 const revision = (await readFile(resolve(runtime, 'engine.txt'), 'utf8')).trim();
 if (!/^[a-f0-9]{40}$/.test(revision)) throw new Error('Expected a Rechrom revision');
 

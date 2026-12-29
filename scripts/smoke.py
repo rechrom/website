@@ -1,7 +1,9 @@
 """Check both modes of the homepage and a genuine revisit inside the WebAssembly browser."""
+import base64
+import json
 import os
 import threading
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from http.server import ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlsplit
 
@@ -11,38 +13,47 @@ import serve
 
 
 def check_external_pages(page):
-    """Use a second origin so the host browser enforces real CORS rules."""
-    calls = []
+    """Run the guest's real redirect and navigation logic with offline reply fixtures."""
+    seen = []
 
-    class OtherSite(BaseHTTPRequestHandler):
-        def do_GET(self):
-            calls.append((self.path, self.headers.get("Cookie"), self.headers.get("Referer")))
-            self.send_response(200)
-            if self.path != "/blocked":
-                self.send_header("Access-Control-Allow-Origin", "*")
-            self.send_header("Content-Type", "text/html; charset=utf-8")
-            self.end_headers()
-            if self.path == "/public":
-                self.wfile.write(b'<!doctype html><script>location.replace("/blocked")</script>')
+    def proxy(route):
+        req = route.request
+        path = urlsplit(req.url).path
+        assert not req.header_value("Cookie")
+        if path == "/proxy/session":
+            if req.method == "DELETE":
+                route.fulfill(status=204)
             else:
-                self.wfile.write(b"<!doctype html><h1>External page</h1>")
+                route.fulfill(json={"token": "local-browser-test", "ttlMs": 300000}, status=201)
+            return
+        assert req.header_value("X-Rechrom-Session") == "local-browser-test"
+        task = json.loads(base64.b64decode(req.header_value("X-Rechrom-Exchange")))
+        assert task["method"] == "GET"
+        seen.append(task["url"])
+        body = ""
+        status = 200
+        headers = [["content-type", "text/html; charset=utf-8"]]
+        if task["url"] == "https://example.org/first":
+            status = 302
+            headers.append(["location", "https://example.net/landing"])
+        elif task["url"] == "https://example.net/landing":
+            body = '<!doctype html><script>location.replace("/confirmed")</script>'
+        elif task["url"] == "https://example.net/confirmed":
+            route.fulfill(status=503)
+            return
+        else:
+            status = 404
+        meta = json.dumps({"status": status, "headers": headers}).encode()
+        route.fulfill(headers={"X-Rechrom-Exchange": base64.b64encode(meta).decode()}, body=body)
 
-    with ThreadingHTTPServer(("127.0.0.1", 0), OtherSite) as server:
-        threading.Thread(target=server.serve_forever, daemon=True).start()
-        site = f"http://127.0.0.1:{server.server_port}"
-        page.context.add_cookies([{"url": site, "name": "host_only", "value": "test"}])
-        # Only the script executed inside the other site's document can
-        # initiate the second navigation. Its destination denies CORS.
-        page.evaluate("url => browser.navigate(url)", site + "/public")
-        link = page.locator("#outside a")
-        link.wait_for()
-        assert link.get_attribute("href") == site + "/blocked"
-        assert link.get_attribute("rel") == "noopener noreferrer"
-        assert {"/public", "/blocked"}.issubset({path for path, _, _ in calls}), calls
-        assert all(cookie is None and ref is None for _, cookie, ref in calls), calls
-        page.locator("#outside button").click()
-        assert link.is_hidden()
-        server.shutdown()
+    page.route("**/proxy/*", proxy)
+    page.evaluate("browser.navigate('https://example.org/first')")
+    page.locator("#outside").wait_for()
+    assert "example.net" in page.locator("#outside").inner_text()
+    assert [s for s in seen if not s.endswith("favicon.ico")] == [
+        "https://example.org/first", "https://example.net/landing", "https://example.net/confirmed"]
+    assert len(page.context.pages) == 1
+    page.locator("#outside button").click()
 
 
 def main():
@@ -91,14 +102,16 @@ def main():
                 page.evaluate("browser.navigate(location.origin + '/?visit=again')")
         assert seen.count("/") == 5, seen
         assert not any(path.startswith("/start") for path in seen)
+        assert not any(path.startswith("/proxy/") for path in seen)
         check_external_pages(page)
         assert sum(path.endswith("/rechrom.bin") for path in seen) == 1, seen
         assert sum(path.endswith("/rechrom.js") for path in seen) == 1, seen
         assert not errors, errors
-        page.evaluate("browser.dispose()")
+        with page.expect_response(lambda r: r.url.endswith("/proxy/session") and r.request.method == "DELETE"):
+            page.evaluate("browser.dispose()")
         chrome.close()
         server.shutdown()
-        print("Verified the homepage, re-entry, anonymous cross-origin navigation and fallback.")
+        print("Verified the homepage, re-entry, on-demand relay, redirects and guest navigation.")
 
 
 if __name__ == "__main__":

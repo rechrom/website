@@ -38,20 +38,36 @@ The local server at http://localhost:4317 sends the isolation headers in
 
 Run `CHROMIUM=/path/to/chromium python3 scripts/smoke.py` with Python Playwright
 installed. It checks both homepage modes, revisits the homepage in the actual
-WebAssembly browser and opens a separate test origin.
+WebAssembly browser and follows a cross-origin redirect using local exchange fixtures.
 
 ## Visiting other sites
 
-The homepage passes an anonymous, read-only transport to `createBrowser`.
-It sends GET and HEAD requests directly from the visitor's browser without
-a site allowlist or a server-side proxy. The host browser enforces CORS
-and mixed-content policy. No host cookies, authorization headers or referrer
-are forwarded. Redirects cannot be followed transparently because doing so
-could assign a response to the wrong guest origin.
+The homepage uses the per-browser transport protocol from
+[`examples/browser-in-browser`](https://github.com/rechrom/rechrom/tree/main/examples/browser-in-browser).
+Same-origin pages and the SDK are static files. Only `/proxy/*` runs the
+Cloudflare Pages Worker. The first external request opens a short-lived
+session. Rechrom handles each HTTP status, redirect and document in its own
+tab. The host does not intercept favorites or open external browser tabs.
 
-When a document cannot be read directly, a link lets the visitor open
-the destination in an ordinary tab. Failed subresource requests do not
-trigger this prompt. The SDK's default transport is unchanged.
+The relay is read-only. It accepts GET and HEAD for public HTTP(S) domain names
+on default ports. External URLs are sent to Cloudflare. The Worker forwards
+only selected request fields and discards cookies and authorization. Do not
+use it for private data, form submissions or login. Upstream sites may show
+their own verification pages. Keep the Worker on public-only egress without
+private network bindings. Name validation cannot guarantee DNS isolation.
+
+The Worker uses the Cache API for five-minute session grants and best-effort
+per-IP throttling at each edge location (10 opens and 160 exchanges per
+minute). Cache entries contain timestamps and counters, never browsing data.
+An eviction or edge change may require a new grant. Sessions open on demand
+and have no heartbeat. Origin checks and these limits are not authentication
+or a global spending cap. Responses are limited to 12 MiB with a 25-second
+upstream timeout.
+
+`node scripts/stage.mjs` emits the advanced-mode `_worker.js` and its
+`_routes.json` alongside the static assets. For local relay tests, run
+`npx wrangler pages dev dist` on an isolated network with trusted clients.
+The Python static server only previews same-origin content.
 
 ## Interactive examples
 
