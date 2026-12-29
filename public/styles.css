@@ -44,6 +44,24 @@ nav { margin-left: auto; font-size: .9375rem; font-weight: 500; gap: 30px; }
 main { flex: 1; min-height: 0; }
 canvas { width: 100%; height: 100%; display: block; outline-offset: -2px; }
 :host(:not(.ready)) canvas { visibility: hidden; }
+#outside {
+  position: fixed;
+  inset: auto 0 0;
+  background: white;
+  border-top: 1px solid var(--line);
+  display: flex;
+  align-items: center;
+  gap: 0 18px;
+  padding: 5px 18px;
+  font-size: .94rem;
+}
+#outside span { overflow-wrap: anywhere; flex: 1; }
+#outside a { font-weight: 600; color: #086f79; }
+#outside button { font-size: 1.4rem; width: 36px; }
+@media (max-width: 600px) {
+  #outside { flex-wrap: wrap; padding: 12px 16px 4px; justify-content: space-between; }
+  #outside span { flex-basis: 100%; }
+}
 .loading {
   position: fixed;
   inset: 0;
@@ -115,11 +133,6 @@ dialog button { width: 44px; }
 dialog h2 { font-size: 1.5rem; line-height: 1.25; letter-spacing: -.032em; margin: 16px 0; }
 dialog p { color: var(--muted); }
 dialog a { color: #086f79; font-weight: 600; }
-#outside { padding: 32px; }
-#outside h2 { margin: 0 28px 0 0; overflow-wrap: anywhere; }
-#outside button { position: absolute; right: 6px; top: 6px; width: 42px; font-size: 1.4rem; }
-#outside a { padding: 0 16px; border-radius: 8px; color: white; background: var(--ink); }
-#outside a:hover { background: #0a6e79; }
 main:fullscreen { background: white; }
 @media (max-width: 600px) {
   header { padding: 0 18px; height: 54px; }

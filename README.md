@@ -38,8 +38,7 @@ The local server at http://localhost:4317 sends the isolation headers in
 
 Run `CHROMIUM=/path/to/chromium python3 scripts/smoke.py` with Python Playwright
 installed. It checks both homepage modes, revisits the homepage in the actual
-WebAssembly browser and opens a separate test origin. It also clicks the
-Google favorite with its destination intercepted locally, without contacting Google.
+WebAssembly browser and opens a separate test origin.
 
 ## Visiting other sites
 
@@ -50,14 +49,8 @@ and mixed-content policy. No host cookies, authorization headers or referrer
 are forwarded. Redirects cannot be followed transparently because doing so
 could assign a response to the wrong guest origin.
 
-Clicking an external favorite on Rechrom's built-in new tab opens it in an
-ordinary browser tab. This requires both a recent user gesture on the canvas
-and a user-activated document request from the engine. The destination
-receives no opener or referrer. Ordinary tabs use the visitor's normal
-browser profile, separate from Rechrom Web.
-
-When a popup is blocked or a document cannot be read directly, a dialog
-offers a link to open the destination. Failed subresource requests do not
+When a document cannot be read directly, a link lets the visitor open
+the destination in an ordinary tab. Failed subresource requests do not
 trigger this prompt. The SDK's default transport is unchanged.
 
 ## Interactive examples

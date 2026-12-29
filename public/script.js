@@ -16,7 +16,7 @@ function mountBrowser() {
   const bytes = select('#bytes');
   const home = select('#home');
   const expand = select('#expand');
-  const dialog = select('#about-dialog');
+  const dialog = select('dialog');
   const chinese = navigator.language.startsWith('zh');
   const localize = (en, zh) => chinese ? zh : en;
   if (chinese) {
@@ -33,70 +33,22 @@ function mountBrowser() {
   const dismiss = select('#outside button');
   link.textContent = localize('Open in a new tab ↗', '在新标签页打开 ↗');
   dismiss.setAttribute('aria-label', localize('Dismiss', '关闭'));
-  dismiss.onclick = link.onclick = () => outside.close();
-  function offerTab(target) {
-    select('#outside-title').textContent = target.host;
-    select('#outside p').textContent = localize(
-      'This page couldn’t open inside Rechrom Web. Open it directly in your browser.',
-      'Rechrom Web 无法直接显示此页面。你可以在浏览器的新标签页中打开它。');
-    link.href = target.href;
-    outside.showModal();
-  }
-
-  let onNewTab = false;
-  // The SDK reports the destination in onTitle before starting its HTTP
-  // request. Remember the source of the gesture while it is still current.
-  let favoriteUntil = 0;
-  function rememberGesture(event) {
-    favoriteUntil = event.isTrusted && onNewTab ? performance.now() + 2000 : 0;
-  }
-  canvas.addEventListener('pointerup', event => {
-    if (event.isPrimary && event.button === 0) rememberGesture(event);
-  });
-  canvas.addEventListener('keydown', event => {
-    if (event.key === 'Enter' && !event.repeat) rememberGesture(event);
-  });
-
-  function openFavorite(target) {
-    // The embedded new tab is built into the engine. Only its user-activated
-    // external links may open a tab, never a script or background resource.
-    const tab = window.open('about:blank', '_blank');
-    if (tab) {
-      tab.opener = null;
-      const anchor = tab.document.createElement('a');
-      anchor.rel = 'noreferrer';
-      anchor.href = target.href;
-      anchor.click();
-    } else {
-      offerTab(target);
-    }
-    // Cancel the guest navigation so the favorites remain usable on return.
-    browser.navigate('about:home');
-    return new Response(null, {status: 204});
-  }
+  dismiss.onclick = () => { outside.hidden = true; };
   let navigation = 0;
   const transport = {
     async start({ url, method, headers, signal }) {
       const target = new URL(url);
       const documentRequest = headers.some(([name, value]) =>
         name.toLowerCase() === 'sec-fetch-dest' && value === 'document');
-      const fromNewTab = documentRequest && performance.now() < favoriteUntil;
       if (documentRequest) {
-        favoriteUntil = 0;
         navigation++;
-        outside.close();
+        outside.hidden = true;
         link.removeAttribute('href');
       }
       const current = navigation;
       if (!['https:', 'http:'].includes(target.protocol) || target.username || target.password ||
           (method !== 'GET' && method !== 'HEAD')) throw new TypeError('Expected a public page');
 
-      const activated = headers.some(([name, value]) =>
-        name.toLowerCase() === 'sec-fetch-user' && value === '?1');
-      if (fromNewTab && activated && navigator.userActivation?.isActive &&
-          method === 'GET' && target.protocol === 'https:' && target.origin !== location.origin) {
-        return openFavorite(target);
-      }
       try {
         // The outer browser owns credentials and CORS. Never expose a redirected
         // response to the guest under the original URL's security origin.
@@ -107,7 +59,10 @@ function mountBrowser() {
         });
       } catch (error) {
         if (documentRequest && current === navigation && !signal.aborted && target.origin !== location.origin) {
-          offerTab(target);
+          select('#outside span').textContent = localize(
+            'Rechrom Web couldn’t load ' + target.host + '.', 'Rechrom Web 无法直接加载 ' + target.host + '。');
+          link.href = target.href;
+          outside.hidden = false;
         }
         throw error;
       }
@@ -227,7 +182,6 @@ function mountBrowser() {
       }
       browser = await createBrowser({
         canvas, wasm, transport, url: startURL, initialHeapMiB: 64,
-        onTitle(title) { onNewTab = title === 'Rechrom — about:home'; },
         onFirstFrame: waitForPage,
         onError: failure,
       });
