@@ -36,7 +36,7 @@ function mountBrowser() {
   let failed = false;
   let opened = false;
   let deadline;
-  let controller = new AbortController();
+  const controller = new AbortController();
   const overview = select('#overview');
   const slowStart = setTimeout(() => { overview.hidden = false; }, 15000);
 
@@ -168,16 +168,31 @@ function mountBrowser() {
     select('.loading').hidden = false;
   }
 
-  async function readPackage(signal, reload) {
-    phase = 'download';
-    received = 0;
-    expected = Number(build.size) || 0;
-    advanced();
-    const response = await fetch(runtime + 'rechrom.bin', {signal, cache: reload ? 'reload' : 'default'});
+  async function matchesBuild(buffer) {
+    const hash = await crypto.subtle.digest('SHA-256', buffer);
+    return Array.from(new Uint8Array(hash), b => b.toString(16).padStart(2, '0')).join('') === build.sha256;
+  }
+
+  async function readPackage(signal) {
+    // One slot across releases. Only reuse bytes matching this page's build.
+    const key = '/runtime/rechrom.bin';
+    let cache;
+    if (build.sha256 && expected) {
+      try {
+        cache = await caches.open('rechrom-engine');
+        const stored = await cache.match(key);
+        if (stored) {
+          const buffer = await stored.arrayBuffer().catch(() => null);
+          if (buffer?.byteLength === expected && await matchesBuild(buffer)) return buffer;
+          await cache.delete(key);
+        }
+      } catch { /* Storage may be unavailable. Start from the network. */ }
+    }
+
+    // The HTTP cache can accept a truncated 200 before we verify the body.
+    const response = await fetch(runtime + 'rechrom.bin', {signal, cache: 'no-store'});
     if (response.status !== 200 || response.headers.has('content-range') || !response.body) {
-      const error = new Error('rechrom.bin — HTTP ' + response.status + ' ' + response.statusText);
-      error.status = response.status;
-      throw error;
+      throw new Error('rechrom.bin — HTTP ' + response.status + ' ' + response.statusText);
     }
     // Published builds have an independent length even when Content-Length
     // is missing or describes an incomplete file. Local previews can omit it.
@@ -202,38 +217,16 @@ function mountBrowser() {
     if (!received || (expected && received !== expected)) throw new Error('Incomplete rechrom.bin');
     const compressed = await new Blob(chunks).arrayBuffer();
     chunks.length = 0;
-    if (build.sha256) {
-      const hash = await crypto.subtle.digest('SHA-256', compressed);
-      const actual = Array.from(new Uint8Array(hash), b => b.toString(16).padStart(2, '0')).join('');
-      if (actual !== build.sha256) throw new Error('rechrom.bin — SHA-256 mismatch');
-    }
+    if (build.sha256 && !await matchesBuild(compressed)) throw new Error('rechrom.bin — SHA-256 mismatch');
     signal.throwIfAborted();
+    // A quota or storage error must never prevent startup.
+    if (cache) cache.put(key, new Response(compressed)).catch(() => {});
     return compressed;
   }
 
   async function download() {
-    // Keep only a build identifier, never partial bytes. A refresh during
-    // download must bypass even an apparently complete cached 200.
-    const pending = 'rechrom.pendingDownload';
-    let reload;
-    try {
-      reload = sessionStorage.getItem(pending) === runtime;
-      sessionStorage.setItem(pending, runtime);
-    } catch { reload = true; }
-    let compressed;
-    try {
-      compressed = await readPackage(controller.signal, reload);
-    } catch (error) {
-      if (failed || (error.status >= 400 && error.status < 500 && error.status !== 408)) throw error;
-      // Discard the entire response. Only this static GET gets one retry.
-      controller.abort();
-      controller = new AbortController();
-      bytes.textContent = '';
-      progress.value = 0;
-      message.textContent = localize('Retrying download…', '正在重新下载…');
-      compressed = await readPackage(controller.signal, true);
-    }
-    try { sessionStorage.removeItem(pending); } catch {}
+    const compressed = await readPackage(controller.signal);
+    if (failed) return;
     phase = 'decode';
     progress.value = progress.max;
     message.textContent = localize('Preparing engine…', '正在解压内核…');

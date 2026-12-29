@@ -13,12 +13,13 @@ After 15 seconds visitors can leave a slow startup for the static overview.
 The timeout measures two minutes without download, startup or page progress.
 
 The published HTML includes the compressed engine's length and SHA-256.
-The loader checks both before decompression. It makes at most one fresh
-GET after a transfer error, partial response or integrity mismatch. An
-unfinished download leaves just its runtime path in session storage so a
-refresh can skip the cached response. No partial bytes are stitched together.
-If startup still fails, the page shows the stage and error. Copy error adds
-the build identifier for a bug report. Nothing is sent automatically.
+The loader bypasses the HTTP cache for the binary and saves only verified
+bytes in a single Cache Storage entry. It rechecks the entry before reuse.
+If storage is unavailable the engine still runs from the download.
+Each page load makes at most one engine GET. A failed download shows the
+stage and error immediately. Retry or refresh to start a new download.
+Copy error adds the build identifier for a bug report. Nothing is sent
+automatically.
 
 Browsers without the required WebAssembly and isolation features see "Meet Rechrom." The same page works with JavaScript disabled.
 UA detection controls presentation only. A custom SDK `userAgent` replaces

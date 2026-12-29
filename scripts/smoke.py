@@ -14,7 +14,7 @@ import serve
 
 
 def check_interrupted_download(chrome):
-    """Keep HTTP caching enabled so Retry must bypass an immutable short response."""
+    """One request per load, even when the server marks bad data immutable."""
     binary, = (serve.PUBLIC / "runtime").glob("*/rechrom.bin")
     data = binary.read_bytes()
     half = len(data) // 2
@@ -25,9 +25,9 @@ def check_interrupted_download(chrome):
             if not urlsplit(self.path).path.endswith("/rechrom.bin"):
                 return super().do_GET()
             attempts.append(self.headers.get("Range"))
-            if len(attempts) <= 2:
+            if len(attempts) == 1:
                 payload = data[:half]
-            elif len(attempts) <= 4:
+            elif len(attempts) == 2:
                 payload = bytes([data[0] ^ 1]) + data[1:]
             else:
                 payload = b""
@@ -48,13 +48,18 @@ def check_interrupted_download(chrome):
         assert "Incomplete rechrom.bin" in detail and f"{half:,} / {len(data):,}" in detail
         page.locator("#copy-error").click()
         assert detail in page.evaluate("window.copied")
+        empty = "async () => !(await (await caches.open('rechrom-engine')).keys()).length"
+        assert attempts == [None] and page.evaluate(empty)
+        # A damaged entry from a previous visit must also be discarded.
+        page.evaluate("""async () => (await caches.open('rechrom-engine'))
+            .put('/runtime/rechrom.bin', new Response('broken'))""")
         for expected in ("SHA-256 mismatch", "HTTP 503"):
             with page.expect_navigation():
                 page.locator("#retry").click()
             page.locator("#retry").wait_for()
             assert expected in page.locator("#reason").inner_text()
-        # One fresh retry per load, no Range stitching or unbounded loop.
-        assert attempts == [None] * 6
+            assert page.evaluate(empty)
+        assert attempts == [None] * 3
         page.close()
         server.shutdown()
 
@@ -207,6 +212,13 @@ def main():
         assert sum(path.endswith("/rechrom.js") for path in seen) == 1, seen
         assert not errors, errors
         with page.expect_response(lambda r: r.url.endswith("/proxy/session") and r.request.method == "DELETE"):
+            page.evaluate("browser.dispose()")
+        if "SITE_DIR" in os.environ:
+            # A second launch can use the verified binary without another GET.
+            page.reload()
+            page.wait_for_selector(".ready, #retry:visible")
+            assert page.locator(".ready").is_visible(), page.locator("#reason").inner_text()
+            assert sum(path.endswith("/rechrom.bin") for path in seen) == 1, seen
             page.evaluate("browser.dispose()")
         chrome.close()
         server.shutdown()
