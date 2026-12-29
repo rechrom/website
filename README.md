@@ -37,8 +37,21 @@ The local server at http://localhost:4317 sends the isolation headers in
 `public/_headers`. To work on the overview alone, use a Rechrom browser or a regular static server without the isolation headers.
 
 Run `CHROMIUM=/path/to/chromium python3 scripts/smoke.py` with Python Playwright
-installed. It checks both homepage modes and navigates back to the homepage
-from inside the actual WebAssembly browser.
+installed. It checks both homepage modes, revisits the homepage in the actual
+WebAssembly browser and opens a separate test origin.
+
+## Visiting other sites
+
+The homepage passes an anonymous, read-only transport to `createBrowser`.
+It sends GET and HEAD requests directly from the visitor's browser without
+a site allowlist or a server-side proxy. The host browser enforces CORS
+and mixed-content policy. No host cookies, authorization headers or referrer
+are forwarded. Redirects cannot be followed transparently because doing so
+could assign a response to the wrong guest origin.
+
+When a document cannot be read directly, a link lets the visitor open
+the destination in an ordinary tab. Failed subresource requests do not
+trigger this prompt. The SDK's default transport is unchanged.
 
 ## Interactive examples
 

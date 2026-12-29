@@ -28,6 +28,47 @@ function mountBrowser() {
   const startURL = location.href;
   let failed = false;
 
+  const outside = select('#outside');
+  const link = select('#outside a');
+  const dismiss = select('#outside button');
+  link.textContent = localize('Open in a new tab ↗', '在新标签页打开 ↗');
+  dismiss.setAttribute('aria-label', localize('Dismiss', '关闭'));
+  dismiss.onclick = () => { outside.hidden = true; };
+  let navigation = 0;
+  const transport = {
+    async start({ url, method, headers, signal }) {
+      const target = new URL(url);
+      const documentRequest = headers.some(([name, value]) =>
+        name.toLowerCase() === 'sec-fetch-dest' && value === 'document');
+      if (documentRequest) {
+        navigation++;
+        outside.hidden = true;
+        link.removeAttribute('href');
+      }
+      const current = navigation;
+      if (!['https:', 'http:'].includes(target.protocol) || target.username || target.password ||
+          (method !== 'GET' && method !== 'HEAD')) throw new TypeError('Expected a public page');
+
+      try {
+        // The outer browser owns credentials and CORS. Never expose a redirected
+        // response to the guest under the original URL's security origin.
+        return await fetch(target, {
+          method, signal, mode: 'cors', credentials: 'omit', redirect: 'error',
+          referrerPolicy: 'no-referrer',
+          headers: headers.filter(([name]) => name.toLowerCase() === 'accept'),
+        });
+      } catch (error) {
+        if (documentRequest && current === navigation && !signal.aborted && target.origin !== location.origin) {
+          select('#outside span').textContent = localize(
+            'Rechrom Web couldn’t load ' + target.host + '.', 'Rechrom Web 无法直接加载 ' + target.host + '。');
+          link.href = target.href;
+          outside.hidden = false;
+        }
+        throw error;
+      }
+    },
+  };
+
   select('#about').onclick = () => dialog.showModal();
   select('#retry').onclick = () => location.reload();
   select('#overview').onclick = () => {
@@ -140,7 +181,7 @@ function mountBrowser() {
         check();
       }
       browser = await createBrowser({
-        canvas, wasm, url: startURL, initialHeapMiB: 64,
+        canvas, wasm, transport, url: startURL, initialHeapMiB: 64,
         onFirstFrame: waitForPage,
         onError: failure,
       });
