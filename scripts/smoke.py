@@ -13,8 +13,9 @@ import serve
 
 
 def check_external_pages(page):
-    """Run the guest's real redirect and navigation logic with offline reply fixtures."""
+    """Exercise the shipped guest's cookie jar, form submission and cross-site redirect."""
     seen = []
+    page.context.add_cookies([{"url": page.url, "name": "outer", "value": "host-only"}])
 
     def proxy(route):
         req = route.request
@@ -28,13 +29,28 @@ def check_external_pages(page):
             return
         assert req.header_value("X-Rechrom-Session") == "local-browser-test"
         task = json.loads(base64.b64decode(req.header_value("X-Rechrom-Exchange")))
-        assert task["method"] == "GET"
+        fields = dict((name.lower(), value) for name, value in task["headers"])
+        assert task["method"] == ("POST" if task["url"] == "https://example.org/send" else "GET")
+        if urlsplit(task["url"]).hostname == "example.net":
+            assert "cookie" not in fields
         seen.append(task["url"])
         body = ""
         status = 200
         headers = [["content-type", "text/html; charset=utf-8"]]
         if task["url"] == "https://example.org/first":
             status = 302
+            headers.extend([["location", "/form"], ["set-cookie", "first=1; Path=/; Secure; HttpOnly"],
+                            ["set-cookie", "second=2; Path=/; Secure"]])
+        elif task["url"] == "https://example.org/form":
+            assert set(fields["cookie"].split("; ")) == {"first=1", "second=2"}
+            body = ('<!doctype html><form method="post" action="/send"><input name="q" value="Rust Web"></form>'
+                    '<script>document.querySelector("form").submit()</script>')
+        elif task["url"] == "https://example.org/send":
+            assert set(fields["cookie"].split("; ")) == {"first=1", "second=2"}
+            assert fields["referer"] == "https://example.org/form"
+            assert fields["content-type"].startswith("application/x-www-form-urlencoded")
+            assert req.post_data_buffer == b"q=Rust+Web"
+            status = 303
             headers.append(["location", "https://example.net/landing"])
         elif task["url"] == "https://example.net/landing":
             body = '<!doctype html><script>location.replace("/confirmed")</script>'
@@ -51,7 +67,9 @@ def check_external_pages(page):
     page.locator("#outside").wait_for()
     assert "example.net" in page.locator("#outside").inner_text()
     assert [s for s in seen if not s.endswith("favicon.ico")] == [
-        "https://example.org/first", "https://example.net/landing", "https://example.net/confirmed"]
+        "https://example.org/first", "https://example.org/form", "https://example.org/send",
+        "https://example.net/landing", "https://example.net/confirmed"]
+    assert [c["name"] for c in page.context.cookies()] == ["outer"]
     assert len(page.context.pages) == 1
     page.locator("#outside button").click()
 
@@ -111,7 +129,7 @@ def main():
             page.evaluate("browser.dispose()")
         chrome.close()
         server.shutdown()
-        print("Verified the homepage, re-entry, on-demand relay, redirects and guest navigation.")
+        print("Verified the homepage, re-entry, on-demand relay, guest cookies, POST and redirects.")
 
 
 if __name__ == "__main__":

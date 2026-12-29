@@ -49,19 +49,25 @@ Cloudflare Pages Worker. The first external request opens a short-lived
 session. Rechrom handles each HTTP status, redirect and document in its own
 tab. The host does not intercept favorites or open external browser tabs.
 
-The relay is read-only. It accepts GET and HEAD for public HTTP(S) domain names
-on default ports. External URLs are sent to Cloudflare. The Worker forwards
-only selected request fields and discards cookies and authorization. Do not
-use it for private data, form submissions or login. Upstream sites may show
-their own verification pages. Keep the Worker on public-only egress without
-private network bindings. Name validation cannot guarantee DNS isolation.
+The relay accepts GET, HEAD, POST and OPTIONS for public HTTP(S) domain names
+on default ports. Rechrom sends each external URL, selected guest headers
+(including cookies, Origin and Referer) and any form body through Cloudflare.
+Each Set-Cookie field travels separately inside the response envelope so
+Rechrom can apply cookie rules to the next hop. The relay omits host cookies
+and authorization headers. Avoid login and sensitive data in this demo.
+Upstream sites may show verification pages. Keep the Worker on public-only
+egress without private network bindings. Name validation cannot guarantee
+DNS isolation.
 
 The Worker uses the Cache API for five-minute session grants and best-effort
 per-IP throttling at each edge location (10 opens and 160 exchanges per
 minute). Cache entries contain timestamps and counters, never browsing data.
-An eviction or edge change may require a new grant. Sessions open on demand
-and have no heartbeat. Origin checks and these limits are not authentication
-or a global spending cap. Responses are limited to 12 MiB with a 25-second
+Active visits renew a grant on the next exchange after half its lifetime.
+Idle tabs send no heartbeats. If a grant expires or is evicted, the client
+reopens it once only when the Worker rejects the request before forwarding.
+An upstream 410 or a network error never triggers a POST retry. Origin
+checks and these limits are not authentication or a global spending cap.
+Uploads are limited to 8 MiB and responses to 12 MiB, with a 25-second
 upstream timeout.
 
 `node scripts/stage.mjs` emits the advanced-mode `_worker.js` and its

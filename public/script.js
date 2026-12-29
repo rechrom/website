@@ -36,7 +36,7 @@ function mountBrowser() {
   let navigation = 0;
   const transport = {
     close: relay.close,
-    async start({ url, method, headers, signal }) {
+    async start({ url, method, headers, body, signal }) {
       const target = new URL(url);
       const documentRequest = headers.some(([name, value]) =>
         name.toLowerCase() === 'sec-fetch-dest' && value === 'document');
@@ -45,11 +45,13 @@ function mountBrowser() {
         outside.hidden = true;
       }
       const current = navigation;
-      if (!['https:', 'http:'].includes(target.protocol) || target.username || target.password ||
-          (method !== 'GET' && method !== 'HEAD')) throw new TypeError('Expected a public page');
+      if (!['https:', 'http:'].includes(target.protocol) || target.username || target.password) {
+        throw new TypeError('Expected a public page');
+      }
 
       try {
-        if (target.origin !== location.origin) return await relay.start({url, method, headers, signal});
+        if (target.origin !== location.origin) return await relay.start({url, method, headers, body, signal});
+        if (method !== 'GET' && method !== 'HEAD') throw new Error('Static files only');
         if (target.pathname.startsWith('/proxy/')) throw new Error('Reserved path');
         return await fetch(target, {
           method, signal, mode: 'same-origin', credentials: 'omit', redirect: 'error',
@@ -201,6 +203,10 @@ function mountBrowser() {
 // Same per-hop transport as examples/browser-in-browser/proxy.mjs. Open a
 // short-lived session only on the first external request, without heartbeats.
 function createRelay() {
+  // Only guest fields enter the envelope. The Worker enforces the same boundary.
+  const send = new Set(['accept', 'accept-language', 'user-agent', 'range', 'if-none-match',
+    'if-modified-since', 'cookie', 'content-type', 'origin', 'referer', 'cache-control',
+    'access-control-request-method', 'access-control-request-headers']);
   const options = {mode: 'same-origin', credentials: 'omit', redirect: 'error',
     referrerPolicy: 'same-origin', cache: 'no-store'};
   let opening;
@@ -222,10 +228,14 @@ function createRelay() {
     return opening;
   }
   return {
-    async start({method, url, headers, signal}) {
-      const fields = headers.filter(([name]) =>
-        /^(accept|accept-language|user-agent|range|if-none-match|if-modified-since)$/i.test(name));
+    async start({method, url, headers, body, signal}) {
+      if (!['GET', 'HEAD', 'POST', 'OPTIONS'].includes(method)) throw new TypeError('Unsupported method');
+      if (body?.byteLength && (method !== 'POST' || body.byteLength > 8 * 1024 * 1024)) {
+        throw new TypeError('Unsupported upload');
+      }
+      const fields = headers.filter(([name]) => send.has(name.toLowerCase()));
       const exchange = btoa(JSON.stringify({method, url, headers: fields}));
+      if (exchange.length > 32768) throw new TypeError('Request headers too large');
       for (let attempt = 0; attempt < 2; attempt++) {
         if (closed) throw new Error('Relay closed');
         signal.throwIfAborted();
@@ -233,10 +243,12 @@ function createRelay() {
         const {token} = await pending;
         if (closed) throw new Error('Relay closed');
         const response = await fetch('/proxy/exchange', {
-          ...options, method: 'POST', signal,
+          ...options, method: 'POST', signal, body: body?.byteLength ? body : undefined,
           headers: {'X-Rechrom-Session': token, 'X-Rechrom-Exchange': exchange},
         });
-        if (response.status === 410) {
+        // Only a rejected lease is retryable. The Worker returns upstream
+        // statuses inside a 200 envelope, including a site's own 410.
+        if (response.status === 410 && response.headers.get('X-Rechrom-Error') === 'lease-expired') {
           if (opening === pending) opening = undefined;
           continue;
         }

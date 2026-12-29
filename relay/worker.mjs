@@ -2,10 +2,13 @@
 // Keep this Worker on public-only egress, without private network bindings.
 const ttlMs = 5 * 60_000;
 const maxHead = 32 * 1024;
+const maxUpload = 8 * 1024 * 1024;
 const maxBody = 12 * 1024 * 1024;
-const send = new Set(['accept', 'accept-language', 'user-agent', 'range', 'if-none-match', 'if-modified-since']);
-const omit = new Set(['connection', 'keep-alive', 'transfer-encoding', 'upgrade', 'content-length',
-  'content-encoding', 'proxy-authenticate', 'proxy-authorization', 'trailer', 'te', 'set-cookie', 'set-cookie2']);
+const send = new Set(['accept', 'accept-language', 'user-agent', 'range', 'if-none-match',
+  'if-modified-since', 'cookie', 'content-type', 'origin', 'referer', 'cache-control',
+  'access-control-request-method', 'access-control-request-headers']);
+const omit = new Set(['connection', 'keep-alive', 'transfer-encoding', 'upgrade', 'proxy-connection',
+  'proxy-authenticate', 'proxy-authorization', 'trailer', 'te', 'set-cookie', 'set-cookie2']);
 const finish = (status, body = null, headers = {}) => new Response(body, {status, headers: {
   'Content-Type': 'application/octet-stream',
   'Cross-Origin-Resource-Policy': 'same-origin',
@@ -66,7 +69,14 @@ function limitedBody(input) {
 
 async function exchange(request, site) {
   const encoded = request.headers.get('X-Rechrom-Exchange');
-  if (!encoded || encoded.length > maxHead || Number(request.headers.get('content-length')) > 0) return finish(400);
+  if (!encoded || encoded.length > maxHead) return finish(400);
+  const size = Number(request.headers.get('content-length'));
+  if (!Number.isSafeInteger(size) || size < 0) return finish(411);
+  // workerd can expose an empty stream for the outer zero-byte POST.
+  // Refuse an unframed upload without buffering it or dropping its data.
+  if (!size && request.body && !(await request.body.getReader().read()).done) return finish(411);
+  if (size > maxUpload) return finish(413);
+  if (size && (!request.body || request.headers.has('content-encoding'))) return finish(400);
   let target, method;
   const headers = new Headers();
   try {
@@ -74,25 +84,36 @@ async function exchange(request, site) {
     target = new URL(task.url);
     method = task.method;
     if (!publicTarget(target, site)) return finish(403);
-    if (method !== 'GET' && method !== 'HEAD') return finish(405);
+    if (!['GET', 'HEAD', 'POST', 'OPTIONS'].includes(method)) return finish(405);
+    if (size && method !== 'POST') return finish(400);
+    const cookies = [];
     for (const [name, value] of task.headers) {
-      if (send.has(name.toLowerCase())) headers.append(name, value);
+      if (typeof value !== 'string') return finish(400);
+      const key = name.toLowerCase();
+      if (key === 'cookie') cookies.push(value);
+      else if (send.has(key)) headers.append(key, value);
     }
+    if (cookies.length) headers.set('cookie', cookies.join('; '));
     headers.set('accept-encoding', 'identity');
-    headers.set('cache-control', 'no-store');
+    headers.append('cache-control', 'no-store');
   } catch { return finish(400); }
 
-  // One hop per exchange. Rechrom follows Location and every destination is
-  // checked afresh. Never forward outer cookies, authorization or request bodies.
+  // One hop per exchange. Only Rechrom handles redirects and guest cookies.
+  // Never copy outer credentials or trust guest-supplied HTTP framing.
   try {
     const upstream = await fetch(target.href, {
-      method, headers, redirect: 'manual', cf: {cacheTtl: 0}, signal: AbortSignal.timeout(25_000),
+      method, headers, body: size ? request.body : undefined, redirect: 'manual',
+      cf: {cacheTtlByStatus: {'100-599': -1}}, signal: AbortSignal.timeout(25_000),
     });
-    if (Number(upstream.headers.get('content-length')) > maxBody) {
+    if (upstream.body && Number(upstream.headers.get('content-length')) > maxBody) {
       await upstream.body?.cancel();
       return finish(413);
     }
     const fields = [...upstream.headers].filter(([name]) => !omit.has(name.toLowerCase()));
+    // A comma may be part of Expires. Keep each cookie as its own guest
+    // response field and never set it on the outer rechrom.dev response.
+    const cookies = upstream.headers.getSetCookie?.() ?? upstream.headers.getAll('Set-Cookie');
+    for (const value of cookies) fields.push(['set-cookie', value]);
     const meta = btoa(JSON.stringify({status: upstream.status, statusText: upstream.statusText, headers: fields}));
     if (meta.length > maxHead) {
       await upstream.body?.cancel();
@@ -126,8 +147,12 @@ async function relay(request, site) {
   }
   if (route !== 'POST /proxy/exchange') return finish(404);
   const lease = await caches.default.match(id);
-  if (!lease || !(Number(await lease.text()) > Date.now())) return finish(410);
+  const expires = lease && Number(await lease.text());
+  const now = Date.now();
+  if (!(expires > now)) return finish(410, null, {'X-Rechrom-Error': 'lease-expired'});
   if (!await admit(site, visitor, 'exchange', 160)) return finish(429);
+  // Renew active sessions on an existing request. Idle tabs make no calls.
+  if (expires - now < ttlMs / 2) await remember(id, now + ttlMs, ttlMs / 1000);
   return exchange(request, site);
 }
 
