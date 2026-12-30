@@ -18,6 +18,7 @@ function mountBrowser() {
   const reason = select('#reason');
   const copy = select('#copy-error');
   const home = select('#home');
+  const devtools = select('#devtools');
   const expand = select('#expand');
   const dialog = select('dialog');
   const chinese = navigator.language.startsWith('zh');
@@ -120,6 +121,19 @@ function mountBrowser() {
     initOverview();
   };
   home.onclick = () => browser?.navigate(startURL);
+  function toggleDevTools() {
+    canvas.focus({preventScroll: true});
+    browser.sendBrowserMessage({type: 'devtools.toggle'});
+  }
+  devtools.onclick = toggleDevTools;
+  // The canvas and native editor consume F12 themselves. Handle it here
+  // only when focus is elsewhere on the host page.
+  document.addEventListener('keydown', event => {
+    if (event.key !== 'F12' || event.defaultPrevented || devtools.hidden || dialog.open ||
+        event.ctrlKey || event.altKey || event.metaKey || event.shiftKey) return;
+    event.preventDefault();
+    if (!event.repeat) toggleDevTools();
+  }, {signal: controller.signal});
   expand.onclick = async () => {
     try {
       await select('main').requestFullscreen();
@@ -143,7 +157,7 @@ function mountBrowser() {
     if (document.fullscreenElement) document.exitFullscreen();
     console.warn('Rechrom Web', error);
     shell.classList.remove('ready');
-    home.hidden = expand.hidden = progress.hidden = true;
+    home.hidden = devtools.hidden = expand.hidden = progress.hidden = true;
     bytes.textContent = '';
     const messages = {
       download: ['Engine download failed', '内核下载失败'],
@@ -266,7 +280,7 @@ function mountBrowser() {
         function check() {
           if (failed) return;
           const {width, height} = canvas;
-          if (!width || !height) return setTimeout(check, 100);
+          if (!browser || !width || !height) return setTimeout(check, 100);
           if (ctx) {
             ctx.drawImage(canvas, 0, height * 0.32, width, height * 0.55, 0, 0, 48, 24);
             const pixels = ctx.getImageData(0, 0, 48, 24).data;
@@ -281,6 +295,7 @@ function mountBrowser() {
           stopLoading();
           shell.classList.add('ready');
           home.hidden = false;
+          devtools.hidden = !browser.installDevTools;
           select('.loading').hidden = true;
           expand.hidden = !document.fullscreenEnabled;
         }

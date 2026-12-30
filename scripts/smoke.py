@@ -215,14 +215,14 @@ def main():
             page.evaluate("browser.dispose()")
         if "SITE_DIR" in os.environ:
             # A second launch can use the verified binary without another GET.
+            page.set_viewport_size({"width": 375, "height": 800})
             page.reload()
             page.wait_for_selector(".ready, #retry:visible")
             assert page.locator(".ready").is_visible(), page.locator("#reason").inner_text()
             assert sum(path.endswith("/rechrom.bin") for path in seen) == 1, seen
-            # F12 reaches the guest through its real toolbar. Join the SDK's
-            # pending installation so a missing asset or hash mismatch fails CI.
+            # No canvas click should be needed for F12 on a fresh narrow page.
+            page.locator("#devtools").wait_for()
             assert not any("/devtools/" in path for path in seen), seen
-            page.locator('canvas[aria-label^="Rechrom browser"]').focus()
             with page.expect_request(lambda r: r.url.endswith("/devtools/backend.wasm")):
                 page.keyboard.press("F12")
             page.evaluate("browser.installDevTools()")

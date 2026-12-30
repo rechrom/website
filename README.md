@@ -46,8 +46,9 @@ The build installs the threaded WASI target for the engine and the separate
 `wasm32-wasip1` target for the Rust CDP backend. The SDK, Brotli-compressed
 engine and lazy DevTools assets go in `public/runtime/`. Git ignores these files.
 
-Choose Developer tools in the embedded browser menu, or use F12 when
-the host forwards it. The first request loads `devtools/backend.wasm` and
+Choose DevTools in the site header or Developer tools in the embedded
+browser menu. F12 also works before the first canvas click if the outer
+browser forwards it. The first request loads `devtools/backend.wasm` and
 `devtools/client.html` from the same versioned SDK directory. Keep both
 files byte-for-byte intact for the SDK's integrity checks.
 
