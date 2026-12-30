@@ -105,18 +105,19 @@ def check_decoder_cleanup(chrome, origin, *, cancel):
     page.route("**/brotli-worker.js", lambda route: route.fulfill(
         headers={"Cross-Origin-Embedder-Policy": "require-corp"},
         content_type="text/javascript", body="self.onmessage = () => " + handler))
-    with page.expect_worker(lambda w: w.url.endswith("/brotli-worker.js")) as decoder:
+    # Worker.expect_event was added after the Playwright release pinned in CI.
+    page.expose_function("decoderStopped", lambda: not page.workers)
+    with page.expect_worker(lambda w: w.url.endswith("/brotli-worker.js")):
         page.goto(origin + "/")
     if cancel:
         page.clock.fast_forward(16_000)
-        with decoder.value.expect_event("close"):
-            page.locator("#overview").click()
+        page.locator("#overview").click()
         assert "Meet" in page.locator("#headline").inner_text()
     else:
         page.locator("#retry").wait_for()
         detail = page.locator("#reason").inner_text()
         assert "test decode failure" in detail, detail
-    assert not page.workers
+    page.wait_for_function("() => decoderStopped()")
     page.close()
 
 
