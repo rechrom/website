@@ -44,7 +44,10 @@ Production is hosted on Cloudflare Pages. The GitHub Actions workflow requires t
 Use Node.js 22+, Python 3 and rustup. Clone the [engine](https://github.com/rechrom/rechrom)
 beside this checkout. The build script uses the engine's pinned Rust toolchain
 and Binaryen 130 to produce a QuickJS Web build with host image decoding.
-The minimal preset enables Canvas 2D and Performance Timeline for DevTools.
+The site adds SVG DOM bindings to the minimal preset so that scripts can
+style inline SVG elements during page rendering. HTML media bindings let
+players query format support with `canPlayType()`. Audio and video decoders
+remain disabled. Canvas 2D and Performance Timeline are enabled for DevTools.
 The build installs the threaded WASI target for the engine and the separate
 `wasm32-wasip1` target for the Rust CDP backend. The SDK, Brotli-compressed
 engine and on-demand DevTools and Memory assets go in `public/runtime/`. Git ignores these files.
@@ -79,7 +82,8 @@ The local server at http://localhost:4317 sends the isolation headers in
 
 Run `CHROMIUM=/path/to/chromium python3 scripts/smoke.py` with Python Playwright
 installed. It checks both homepage modes, revisits the homepage in the actual
-WebAssembly browser and follows a cross-origin redirect using local exchange fixtures.
+WebAssembly browser, follows a cross-origin redirect and checks inline SVG
+styles and media type queries using local exchange fixtures.
 
 ## Visiting other sites
 

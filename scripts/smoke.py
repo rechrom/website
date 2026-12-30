@@ -162,8 +162,26 @@ def check_external_pages(page):
             status = 303
             headers.append(["location", "https://example.net/landing"])
         elif task["url"] == "https://example.net/landing":
-            body = '<!doctype html><script>location.replace("/confirmed")</script>'
-        elif task["url"] == "https://example.net/confirmed":
+            # Client-rendered pages often style an SVG icon before mounting
+            # any content. Test the shipped guest, not the host browser's DOM.
+            body = """<!doctype html><body><script>
+              const icon = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+              const video = document.createElement("video");
+              let result = "/missing-svg-style";
+              try {
+                icon.style.width = "24px";
+                icon.style.height = "16px";
+                document.body.appendChild(icon);
+                if (icon.style.width === "24px" && icon.style.height === "16px") {
+                  result = "/missing-media-probe";
+                  if (typeof video.canPlayType("video/mp4") === "string") result = "/confirmed";
+                }
+              } finally {
+                location.replace(result);
+              }
+            </script>"""
+        elif task["url"] in {"https://example.net/confirmed", "https://example.net/missing-svg-style",
+                             "https://example.net/missing-media-probe"}:
             route.fulfill(status=503)
             return
         else:
@@ -175,6 +193,8 @@ def check_external_pages(page):
     page.evaluate("browser.navigate('https://example.org/first')")
     page.locator("#outside").wait_for()
     assert "example.net" in page.locator("#outside").inner_text()
+    assert "https://example.net/missing-svg-style" not in seen, "Guest SVG elements need writable inline styles"
+    assert "https://example.net/missing-media-probe" not in seen, "Guest video elements need canPlayType()"
     assert [s for s in seen if not s.endswith("favicon.ico")] == [
         "https://example.org/first", "https://example.org/form", "https://example.org/send",
         "https://example.net/landing", "https://example.net/confirmed"]

@@ -14,7 +14,7 @@ npm install --prefix "$tools" --no-save --no-audit --no-fund --ignore-scripts bi
   export WASM_OPT="$tools/node_modules/.bin/wasm-opt"
   export CARGO_TARGET_DIR="$engine/target"
   # The Network and Performance panels draw their tracks with Canvas 2D.
-  bash apps/rechrom_web/build.sh --dedup --minimal-web-api --images --no-intl \
+  bash apps/rechrom_web/build.sh --dedup --minimal-web-api --svg-dom --html-media --images --no-intl \
     --devtools-ui --memory-ui --canvas-2d --performance-timeline
 )
 npm run pack:web -- "$engine/target/web"
