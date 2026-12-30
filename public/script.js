@@ -19,6 +19,7 @@ function mountBrowser() {
   const copy = select('#copy-error');
   const home = select('#home');
   const devtools = select('#devtools');
+  const toolsLoading = select('#tools-loading');
   const expand = select('#expand');
   const dialog = select('dialog');
   const chinese = navigator.language.startsWith('zh');
@@ -122,10 +123,34 @@ function mountBrowser() {
   };
   home.onclick = () => browser?.navigate(startURL);
   function toggleDevTools() {
+    if (devtools.disabled) return;
     canvas.focus({preventScroll: true});
     browser.sendBrowserMessage({type: 'devtools.toggle'});
   }
   devtools.onclick = toggleDevTools;
+  async function onBrowserMessage({type, payload}, host) {
+    if (type === 'devtools.loading') {
+      const loading = payload === 'true';
+      devtools.disabled = loading;
+      devtools.textContent = loading ? localize('Loading…', '加载中…') : 'DevTools';
+      toolsLoading.hidden = !loading;
+      toolsLoading.textContent = localize('Loading DevTools…', '正在加载开发者工具…');
+    } else if (type === 'devtools.open') {
+      outside.hidden = true;
+      try {
+        await host.installDevTools();
+      } catch (error) {
+        if (controller.signal.aborted) return;
+        host.sendBrowserMessage({type: 'devtools.error', payload});
+        console.warn('DevTools', error);
+        select('#outside span').textContent = localize(
+          'DevTools failed to load. Click DevTools to retry.', '开发者工具加载失败，请点击 DevTools 重试。');
+        outside.hidden = false;
+        return;
+      }
+      host.sendBrowserMessage({type: 'devtools.ready', payload});
+    }
+  }
   // The canvas and native editor consume F12 themselves. Handle it here
   // only when focus is elsewhere on the host page.
   document.addEventListener('keydown', event => {
@@ -306,7 +331,7 @@ function mountBrowser() {
       // small override forces repeated shared memory growth during paint.
       browser = await host.createBrowser({
         canvas, wasm, transport, url: startURL,
-        onFirstFrame: waitForPage,
+        onFirstFrame: waitForPage, onBrowserMessage,
         onError: failure,
       });
       if (failed) browser.dispose();

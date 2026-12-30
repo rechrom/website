@@ -221,11 +221,19 @@ def main():
             assert page.locator(".ready").is_visible(), page.locator("#reason").inner_text()
             assert sum(path.endswith("/rechrom.bin") for path in seen) == 1, seen
             # No canvas click should be needed for F12 on a fresh narrow page.
-            page.locator("#devtools").wait_for()
+            toggle = page.locator("#devtools")
+            toggle.wait_for()
+            toggle.evaluate("""button => {
+                window.toolsBusy = [];
+                new MutationObserver(() => toolsBusy.push(button.disabled))
+                    .observe(button, {attributes: true, attributeFilter: ['disabled']});
+            }""")
             assert not any("/devtools/" in path for path in seen), seen
             with page.expect_request(lambda r: r.url.endswith("/devtools/backend.wasm")):
                 page.keyboard.press("F12")
             page.evaluate("browser.installDevTools()")
+            page.wait_for_function("toolsBusy.includes(true) && toolsBusy.at(-1) === false")
+            assert toggle.inner_text() == "DevTools"
             for asset in ("backend.wasm", "client.html"):
                 assert sum(path.endswith("/devtools/" + asset) for path in seen) == 1, seen
             assert not errors, errors
