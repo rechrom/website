@@ -46,8 +46,10 @@ beside this checkout. The build script uses the engine's pinned Rust toolchain
 and Binaryen 130 to build the default Web SDK with DevTools and Memory.
 The site inherits the engine's full Web API preset, including host Intl,
 SVG DOM, font loading, DOM geometry, Web Animations and IndexedDB.
-The media player uses the Web platform's WebCodecs video decoder when
-supported by the host. Audio output on Web remains silent.
+Bitmap images use the host's ImageDecoder or Canvas. The media player
+uses WebCodecs for video and compressed audio where supported, with PCM
+and ALAC in the engine. Audio output uses the host's AudioContext and
+follows its autoplay policy. Interacting with the canvas resumes suspended audio.
 The build installs the threaded WASI target for the engine and the separate
 `wasm32-wasip1` target for the Rust CDP backend. The SDK, Brotli-compressed
 engine and on-demand DevTools and Memory assets go in `public/runtime/`. Git ignores these files.
