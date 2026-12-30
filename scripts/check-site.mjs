@@ -62,6 +62,7 @@ if (!WebAssembly.Module.exports(backend).some(e => e.name === 'run_session')) {
   throw new Error('Missing standalone DevTools backend entry point');
 }
 if (!(await stat(resolve(runtime, 'devtools/client.html'))).size) throw new Error('Empty DevTools client');
+if (!(await stat(resolve(runtime, 'memory/client.html'))).size) throw new Error('Empty Memory client');
 await stat(resolve(root, 'index.html'));
 // Without a top-level 404, Cloudflare Pages serves index.html for missing modules.
 await stat(resolve(root, '404.html'));

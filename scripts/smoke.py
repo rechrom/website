@@ -210,6 +210,19 @@ def main():
         check_external_pages(page)
         assert sum(path.endswith("/rechrom.bin") for path in seen) == 1, seen
         assert sum(path.endswith("/rechrom.js") for path in seen) == 1, seen
+        memory = page.locator("#memory")
+        memory.wait_for()
+        page.wait_for_function("""() => document.querySelector('.ready').shadowRoot
+            .querySelector('#memory').style.getPropertyValue('--level') !== ''""")
+        assert memory.inner_text().endswith(" MB")
+        assert not any("/memory/" in path for path in seen), seen
+        with page.expect_request(lambda r: r.url.endswith("/memory/client.html")):
+            memory.click()
+        page.evaluate("browser.openMemory()")
+        assert memory.get_attribute("aria-expanded") == "true"
+        memory.click()
+        assert not page.evaluate("browser.memoryPanelOpen")
+        assert not any("/devtools/" in path for path in seen), seen
         assert not errors, errors
         with page.expect_response(lambda r: r.url.endswith("/proxy/session") and r.request.method == "DELETE"):
             page.evaluate("browser.dispose()")

@@ -44,13 +44,21 @@ and Binaryen 130 to produce a QuickJS Web build with host image decoding.
 The minimal preset enables Canvas 2D and Performance Timeline for DevTools.
 The build installs the threaded WASI target for the engine and the separate
 `wasm32-wasip1` target for the Rust CDP backend. The SDK, Brotli-compressed
-engine and lazy DevTools assets go in `public/runtime/`. Git ignores these files.
+engine and on-demand DevTools and Memory assets go in `public/runtime/`. Git ignores these files.
 
 Choose DevTools in the site header or Developer tools in the embedded
 browser menu. F12 also works before the first canvas click if the outer
 browser forwards it. The first request loads `devtools/backend.wasm` and
 `devtools/client.html` from the same versioned SDK directory. Keep both
 files byte-for-byte intact for the SDK's integrity checks.
+
+The value next to DevTools shows live heap blocks across the whole browser.
+Its fill indicates the share of the heap budget in use. The fill turns amber
+at 75% and red at 90%. Click the value to load `memory/client.html` in the
+same sidebar, independently of the inspector. The header requests just one
+counter while visible and reuses the panel's samples when available.
+The estimate includes reusable pool space and room to grow. Fragmentation
+and allocator overhead can reduce usable space.
 
 ```sh
 npm ci --ignore-scripts
@@ -60,7 +68,7 @@ npm run check
 npm run dev
 ```
 
-If you have already built the matching SDK with `--devtools-ui`, use `npm run pack:web -- ../rechrom/target/web`.
+If you have already built the matching SDK with `--devtools-ui --memory-ui`, use `npm run pack:web -- ../rechrom/target/web`.
 The local server at http://localhost:4317 sends the isolation headers in
 `public/_headers`. To work on the overview alone, use a Rechrom browser or a regular static server without the isolation headers.
 
@@ -153,7 +161,7 @@ Verification on October 1, 2026: both registrars saved the new nameservers, both
 
 ## Site links
 
-The host links to the [engine](https://github.com/rechrom/rechrom) and [build guide](https://github.com/rechrom/rechrom/blob/main/docs/running.md). The in-browser guide is served from the same origin as the homepage.
+The GitHub icon in the header links to the [engine repository](https://github.com/rechrom/rechrom). The homepage footer links to the in-browser guide.
 
 ## Assets
 

@@ -10,8 +10,9 @@ if (!source) throw new Error('Pass the path to the Rechrom target/web directory.
 const target = fileURLToPath(new URL('../public/runtime/', import.meta.url));
 const wasm = await readFile(resolve(source, 'rechrom.wasm'));
 const module = new WebAssembly.Module(wasm);
-if (!WebAssembly.Module.exports(module).some(e => e.name === 'install_devtools')) {
-  throw new Error('Build the Web SDK with --devtools-ui.');
+const entries = new Set(WebAssembly.Module.exports(module).map(e => e.name));
+for (const name of ['install_devtools', 'memory_usage', 'memory_open', 'memory_reply', 'memory_close']) {
+  if (!entries.has(name)) throw new Error('Missing ' + name + '. Build the Web SDK with --devtools-ui --memory-ui.');
 }
 const imports = WebAssembly.Module.imports(module);
 if (imports.some(i => i.module === 'scriptruntime')) throw new Error('Use the QuickJS build.');
@@ -25,11 +26,12 @@ const hosts = ['rechrom', 'fonts', 'images', 'memory', 'text_codec', 'text_input
 if (imports.some(i => i.module === 'intl')) hosts.push('intl');
 
 await mkdir(resolve(target, 'devtools'), { recursive: true });
+await mkdir(resolve(target, 'memory'), { recursive: true });
 for (const host of hosts) {
   await copyFile(resolve(source, host + '.js'), resolve(target, host + '.js'));
 }
 // Fetch verifies these exact bytes against the hashes embedded in rechrom.js.
-for (const file of ['devtools/backend.wasm', 'devtools/client.html']) {
+for (const file of ['devtools/backend.wasm', 'devtools/client.html', 'memory/client.html']) {
   await copyFile(resolve(source, file), resolve(target, file));
 }
 const decoder = fileURLToPath(new URL('../node_modules/brotli-dec-wasm/', import.meta.url));

@@ -19,9 +19,9 @@ function mountBrowser() {
   const copy = select('#copy-error');
   const home = select('#home');
   const devtools = select('#devtools');
+  const memory = select('#memory');
   const toolsLoading = select('#tools-loading');
   const expand = select('#expand');
-  const dialog = select('dialog');
   const chinese = navigator.language.startsWith('zh');
   const localize = (en, zh) => chinese ? zh : en;
   if (chinese) {
@@ -101,7 +101,6 @@ function mountBrowser() {
     },
   };
 
-  select('#about').onclick = () => dialog.showModal();
   select('#retry').onclick = () => location.reload();
   copy.onclick = async () => {
     const version = runtime.split('/')[1] || 'local';
@@ -128,6 +127,49 @@ function mountBrowser() {
     browser.sendBrowserMessage({type: 'devtools.toggle'});
   }
   devtools.onclick = toggleDevTools;
+  let lastSample = -Infinity;
+  const mb = n => (n / 1e6).toFixed(1) + ' MB';
+  function showMemory(budget) {
+    if (failed || !budget) return;
+    lastSample = performance.now();
+    const {usedBytes, limitBytes, availableBytes} = budget;
+    const percent = usedBytes / limitBytes * 100;
+    memory.textContent = mb(usedBytes);
+    memory.style.setProperty('--level', percent + '%');
+    memory.dataset.pressure = budget.pressure;
+    memory.setAttribute('aria-expanded', String(browser.memoryPanelOpen));
+    memory.title = localize(
+      `Memory · ${mb(usedBytes)} of ${mb(limitBytes)} (${percent.toFixed(1)}%) · ≈${mb(availableBytes)} available. Toggle Memory panel.`,
+      `内存 · 已用 ${mb(usedBytes)} / ${mb(limitBytes)}（${percent.toFixed(1)}%）· 预计可用 ${mb(availableBytes)}。点击开关内存面板。`);
+    memory.setAttribute('aria-label', memory.title);
+  }
+  // The open panel already supplies fresh samples, including manual refreshes.
+  function refreshMemory() {
+    if (failed || document.hidden || (browser.memoryPanelOpen && performance.now() - lastSample < 1800)) return;
+    browser.requestMemoryUsage();
+  }
+  memory.onclick = async () => {
+    canvas.focus({preventScroll: true});
+    if (browser.memoryPanelOpen) {
+      browser.closeMemory();
+      memory.setAttribute('aria-expanded', 'false');
+      return;
+    }
+    outside.hidden = true;
+    memory.setAttribute('aria-busy', 'true');
+    try {
+      await browser.openMemory();
+    } catch (error) {
+      if (controller.signal.aborted || error.name === 'AbortError') return;
+      console.warn('Memory', error);
+      select('#outside span').textContent = localize(
+        'Memory panel failed to load. Click the memory value to retry.', '内存面板加载失败，请点击内存读数重试。');
+      outside.hidden = false;
+    } finally {
+      memory.removeAttribute('aria-busy');
+      memory.setAttribute('aria-expanded', String(browser.memoryPanelOpen));
+    }
+  };
   async function onBrowserMessage({type, payload}, host) {
     if (type === 'devtools.loading') {
       const loading = payload === 'true';
@@ -154,7 +196,7 @@ function mountBrowser() {
   // The canvas and native editor consume F12 themselves. Handle it here
   // only when focus is elsewhere on the host page.
   document.addEventListener('keydown', event => {
-    if (event.key !== 'F12' || event.defaultPrevented || devtools.hidden || dialog.open ||
+    if (event.key !== 'F12' || event.defaultPrevented || devtools.hidden ||
         event.ctrlKey || event.altKey || event.metaKey || event.shiftKey) return;
     event.preventDefault();
     if (!event.repeat) toggleDevTools();
@@ -182,7 +224,7 @@ function mountBrowser() {
     if (document.fullscreenElement) document.exitFullscreen();
     console.warn('Rechrom Web', error);
     shell.classList.remove('ready');
-    home.hidden = devtools.hidden = expand.hidden = progress.hidden = true;
+    home.hidden = devtools.hidden = memory.hidden = expand.hidden = progress.hidden = true;
     bytes.textContent = '';
     const messages = {
       download: ['Engine download failed', '内核下载失败'],
@@ -321,6 +363,13 @@ function mountBrowser() {
           shell.classList.add('ready');
           home.hidden = false;
           devtools.hidden = !browser.installDevTools;
+          if (browser.openMemory) {
+            memory.hidden = false;
+            const timer = setInterval(refreshMemory, 2000);
+            controller.signal.addEventListener('abort', () => clearInterval(timer), {once: true});
+            document.addEventListener('visibilitychange', refreshMemory, {signal: controller.signal});
+            refreshMemory();
+          }
           select('.loading').hidden = true;
           expand.hidden = !document.fullscreenEnabled;
         }
@@ -331,7 +380,7 @@ function mountBrowser() {
       // small override forces repeated shared memory growth during paint.
       browser = await host.createBrowser({
         canvas, wasm, transport, url: startURL,
-        onFirstFrame: waitForPage, onBrowserMessage,
+        onFirstFrame: waitForPage, onBrowserMessage, onMemoryUsage: showMemory,
         onError: failure,
       });
       if (failed) browser.dispose();

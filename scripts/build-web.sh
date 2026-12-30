@@ -15,7 +15,7 @@ npm install --prefix "$tools" --no-save --no-audit --no-fund --ignore-scripts bi
   export CARGO_TARGET_DIR="$engine/target"
   # The Network and Performance panels draw their tracks with Canvas 2D.
   bash apps/rechrom_web/build.sh --dedup --minimal-web-api --images --no-intl \
-    --devtools-ui --canvas-2d --performance-timeline
+    --devtools-ui --memory-ui --canvas-2d --performance-timeline
 )
 npm run pack:web -- "$engine/target/web"
 printf '%s\n' "$revision" > public/runtime/engine.txt
