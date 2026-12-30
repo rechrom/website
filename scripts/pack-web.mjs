@@ -35,6 +35,7 @@ for (const file of ['devtools/backend.wasm', 'devtools/client.html', 'memory/cli
   await copyFile(resolve(source, file), resolve(target, file));
 }
 const decoder = fileURLToPath(new URL('../node_modules/brotli-dec-wasm/', import.meta.url));
+await copyFile(new URL('./brotli-worker.mjs', import.meta.url), resolve(target, 'brotli-worker.js'));
 for (const file of ['brotli_dec_wasm.js', 'brotli_dec_wasm_bg.wasm']) {
   await copyFile(resolve(decoder, 'pkg', file), resolve(target, file));
 }

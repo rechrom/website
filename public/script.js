@@ -139,8 +139,8 @@ function mountBrowser() {
     memory.dataset.pressure = budget.pressure;
     memory.setAttribute('aria-expanded', String(browser.memoryPanelOpen));
     memory.title = localize(
-      `Memory · ${mb(usedBytes)} of ${mb(limitBytes)} (${percent.toFixed(1)}%) · ≈${mb(availableBytes)} available. Toggle Memory panel.`,
-      `内存 · 已用 ${mb(usedBytes)} / ${mb(limitBytes)}（${percent.toFixed(1)}%）· 预计可用 ${mb(availableBytes)}。点击开关内存面板。`);
+      `Engine heap · ${mb(usedBytes)} of ${mb(limitBytes)} (${percent.toFixed(1)}%) · ≈${mb(availableBytes)} available. Excludes host memory. Toggle Memory panel.`,
+      `内核堆 · 已用 ${mb(usedBytes)} / ${mb(limitBytes)}（${percent.toFixed(1)}%）· 预计可用 ${mb(availableBytes)}。不含宿主开销。点击开关内存面板。`);
     memory.setAttribute('aria-label', memory.title);
   }
   // The open panel already supplies fresh samples, including manual refreshes.
@@ -305,6 +305,29 @@ function mountBrowser() {
     return compressed;
   }
 
+  // Importing the fallback in the page keeps its expanded WASM heap alive
+  // in the module cache for the whole visit. Only the output should survive.
+  async function decodeInWorker(compressed, signal) {
+    signal.throwIfAborted();
+    const worker = new Worker(runtime + 'brotli-worker.js', { type: 'module' });
+    const { promise, resolve, reject } = Promise.withResolvers();
+    const abort = () => reject(signal.reason);
+    try {
+      signal.addEventListener('abort', abort, { once: true });
+      worker.onmessage = ({ data }) => {
+        if (data instanceof Uint8Array) resolve(data);
+        else reject(new Error(data?.error || 'Invalid decoder output'));
+      };
+      worker.onerror = event => reject(new Error(event.message || 'Brotli decoder failed'));
+      worker.onmessageerror = () => reject(new Error('Cannot read decoder output'));
+      worker.postMessage(compressed, [compressed]);
+      return await promise;
+    } finally {
+      signal.removeEventListener('abort', abort);
+      worker.terminate();
+    }
+  }
+
   async function download() {
     const compressed = await readPackage(controller.signal);
     if (failed) return;
@@ -315,10 +338,7 @@ function mountBrowser() {
     try {
       decoder = new DecompressionStream('brotli');
     } catch {
-      // Many hosts support Brotli over HTTP but not DecompressionStream.
-      const brotli = await import('./' + runtime + 'brotli_dec_wasm.js');
-      await brotli.default();
-      const wasm = brotli.decompress(new Uint8Array(compressed));
+      const wasm = await decodeInWorker(compressed, controller.signal);
       return new Blob([wasm], {type: 'application/wasm'});
     }
     const stream = new Blob([compressed]).stream().pipeThrough(decoder);

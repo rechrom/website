@@ -7,6 +7,8 @@
   <title>Rechrom</title>
   <style>
     html.embed #top, template { display:none }
+    /* Keep vertical overscroll in the embedded browser from refreshing its host. */
+    html.embed { overscroll-behavior-y:none }
     html.embed, html.embed body { margin:0; background:#f5f7f9 }
   </style>
   <script src="client.js"></script>

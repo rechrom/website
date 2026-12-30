@@ -80,6 +80,7 @@ def check_slow_start(chrome, origin):
     }""")
     page.goto(origin + "/")
     page.wait_for_function("!!window.chunk")
+    assert page.evaluate("getComputedStyle(document.documentElement).overscrollBehaviorY") == "none"
     page.clock.fast_forward(100_000)
     assert page.locator("#overview").is_visible()
     page.evaluate("chunk()")
@@ -88,7 +89,34 @@ def check_slow_start(chrome, origin):
     assert page.locator("#retry").is_hidden()
     page.locator("#overview").click()
     assert page.evaluate("download.aborted")
+    assert page.evaluate("getComputedStyle(document.documentElement).overscrollBehaviorY") == "auto"
     assert "Meet" in page.locator("#headline").inner_text()
+    page.close()
+
+
+def check_decoder_cleanup(chrome, origin, *, cancel):
+    """Release the fallback Worker on both errors and user cancellation."""
+    page = chrome.new_page(locale="en-US")
+    if cancel:
+        page.clock.install()
+    page.add_init_script("window.DecompressionStream = undefined")
+    # Leave the Worker waiting for the user to opt out, or fail immediately.
+    handler = "{}" if cancel else "postMessage({error: 'test decode failure'})"
+    page.route("**/brotli-worker.js", lambda route: route.fulfill(
+        headers={"Cross-Origin-Embedder-Policy": "require-corp"},
+        content_type="text/javascript", body="self.onmessage = () => " + handler))
+    with page.expect_worker(lambda w: w.url.endswith("/brotli-worker.js")) as decoder:
+        page.goto(origin + "/")
+    if cancel:
+        page.clock.fast_forward(16_000)
+        with decoder.value.expect_event("close"):
+            page.locator("#overview").click()
+        assert "Meet" in page.locator("#headline").inner_text()
+    else:
+        page.locator("#retry").wait_for()
+        detail = page.locator("#reason").inner_text()
+        assert "test decode failure" in detail, detail
+    assert not page.workers
     page.close()
 
 
@@ -186,15 +214,21 @@ def main():
         plain.close()
 
         check_slow_start(chrome, origin)
+        check_decoder_cleanup(chrome, origin, cancel=False)
+        check_decoder_cleanup(chrome, origin, cancel=True)
         if "SITE_DIR" in os.environ:
             check_interrupted_download(chrome)
         # Exercise startup at tablet pixel density, including the first
         # large software surfaces shared by the WebAssembly workers.
         page = chrome.new_page(viewport={"width": 1024, "height": 1366}, device_scale_factor=2)
+        # Exercise the fallback even on hosts with native Brotli support.
+        page.add_init_script("window.DecompressionStream = undefined")
         observe(page)
         page.goto(origin + "/")
         page.wait_for_selector(".ready, #retry:visible")
         assert page.locator(".ready").is_visible(), page.locator("#reason").inner_text()
+        assert any(path.endswith("/brotli-worker.js") for path in seen)
+        assert not any(w.url.endswith("/brotli-worker.js") for w in page.workers)
         if "SITE_DIR" in os.environ:
             assert "/styles.css" not in seen, "The download screen must be styled before first paint"
         assert seen.count("/") == 4, seen  # direct, plain, host, guest
@@ -215,6 +249,7 @@ def main():
         page.wait_for_function("""() => document.querySelector('.ready').shadowRoot
             .querySelector('#memory').style.getPropertyValue('--level') !== ''""")
         assert memory.inner_text().endswith(" MB")
+        assert page.locator("canvas").first.evaluate("c => getComputedStyle(c).touchAction") == "none"
         assert not any("/memory/" in path for path in seen), seen
         with page.expect_request(lambda r: r.url.endswith("/memory/client.html")):
             memory.click()

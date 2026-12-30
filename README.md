@@ -16,6 +16,9 @@ The published HTML includes the compressed engine's length and SHA-256.
 The loader bypasses the HTTP cache for the binary and saves only verified
 bytes in a single Cache Storage entry. It rechecks the entry before reuse.
 If storage is unavailable the engine still runs from the download.
+When the host lacks native Brotli streams, a temporary Worker decodes the
+package and transfers the output buffer. It terminates before engine startup
+and also on decode failure or cancellation, releasing the decoder's heap.
 Each page load makes at most one engine GET. A failed download shows the
 stage and error immediately. Retry or refresh to start a new download.
 Copy error adds the build identifier for a bug report. Nothing is sent
@@ -52,7 +55,9 @@ browser forwards it. The first request loads `devtools/backend.wasm` and
 `devtools/client.html` from the same versioned SDK directory. Keep both
 files byte-for-byte intact for the SDK's integrity checks.
 
-The value next to DevTools shows live heap blocks across the whole browser.
+The value next to DevTools shows live heap blocks in the embedded engine.
+Host allocations such as compiled code and canvas backing stores are
+outside this budget. The system can terminate the page before it fills.
 Its fill indicates the share of the heap budget in use. The fill turns amber
 at 75% and red at 90%. Click the value to load `memory/client.html` in the
 same sidebar, independently of the inspector. The header requests just one
