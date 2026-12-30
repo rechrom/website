@@ -53,6 +53,7 @@ if (!WebAssembly.validate(wasm)) throw new Error('Invalid Rechrom Web build');
 const module = new WebAssembly.Module(wasm);
 const required = ['rechrom', 'worker', 'wasi', 'memory', 'text_codec', 'text_input', 'fonts', 'images', 'brotli-worker', 'brotli_dec_wasm'];
 if (WebAssembly.Module.imports(module).some(i => i.module === 'intl')) required.push('intl');
+if (WebAssembly.Module.imports(module).some(i => i.module === 'video')) required.push('video');
 for (const host of required) {
   if (!(await stat(resolve(runtime, host + '.js'))).isFile()) throw new Error('Missing host: ' + host);
 }

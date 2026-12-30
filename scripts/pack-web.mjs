@@ -24,6 +24,7 @@ const compressed = brotliCompressSync(wasm, { params: {
 if (compressed.byteLength > 25 * 1024 * 1024) throw new Error('Packed engine exceeds the Pages file size limit.');
 const hosts = ['rechrom', 'fonts', 'images', 'memory', 'text_codec', 'text_input', 'worker', 'wasi'];
 if (imports.some(i => i.module === 'intl')) hosts.push('intl');
+if (imports.some(i => i.module === 'video')) hosts.push('video');
 
 await mkdir(resolve(target, 'devtools'), { recursive: true });
 await mkdir(resolve(target, 'memory'), { recursive: true });

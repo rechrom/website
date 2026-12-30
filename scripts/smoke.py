@@ -174,14 +174,18 @@ def check_external_pages(page):
                 document.body.appendChild(icon);
                 if (icon.style.width === "24px" && icon.style.height === "16px") {
                   result = "/missing-media-probe";
-                  if (typeof video.canPlayType("video/mp4") === "string") result = "/confirmed";
+                  if (video.canPlayType('video/webm; codecs="vp9"')) {
+                    result = "/missing-defaults";
+                    if (Intl.DateTimeFormat && document.fonts && FontFace && DOMMatrix &&
+                        document.body.animate && indexedDB) result = "/confirmed";
+                  }
                 }
               } finally {
                 location.replace(result);
               }
             </script>"""
         elif task["url"] in {"https://example.net/confirmed", "https://example.net/missing-svg-style",
-                             "https://example.net/missing-media-probe"}:
+                             "https://example.net/missing-media-probe", "https://example.net/missing-defaults"}:
             route.fulfill(status=503)
             return
         else:
@@ -194,7 +198,8 @@ def check_external_pages(page):
     page.locator("#outside").wait_for()
     assert "example.net" in page.locator("#outside").inner_text()
     assert "https://example.net/missing-svg-style" not in seen, "Guest SVG elements need writable inline styles"
-    assert "https://example.net/missing-media-probe" not in seen, "Guest video elements need canPlayType()"
+    assert "https://example.net/missing-media-probe" not in seen, "Expected WebCodecs VP9 support in Chrome"
+    assert "https://example.net/missing-defaults" not in seen, "Expected the default Web API preset"
     assert [s for s in seen if not s.endswith("favicon.ico")] == [
         "https://example.org/first", "https://example.org/form", "https://example.org/send",
         "https://example.net/landing", "https://example.net/confirmed"]
