@@ -44,8 +44,11 @@ Production is hosted on Cloudflare Pages. The GitHub Actions workflow requires t
 Use Node.js 22+, Python 3 and rustup. Clone the [engine](https://github.com/rechrom/rechrom)
 beside this checkout. The build script uses the engine's pinned Rust toolchain
 and Binaryen 130 to build the default Web SDK with DevTools and Memory.
-The site inherits the engine's full Web API preset, including host Intl,
-SVG DOM, font loading, DOM geometry, Web Animations and IndexedDB.
+The site uses the standard Web API preset, including host Intl, SVG DOM,
+font loading, DOM geometry, Web Animations, Canvas 2D and HTML media playback.
+Guest pages omit DedicatedWorker, IndexedDB, WebAssembly, SubtleCrypto,
+Web Audio, WebGL and WebGPU. The outer site still uses Workers, WebAssembly
+and SHA-256 for the engine download and startup.
 Bitmap images use the host's ImageDecoder or Canvas. The media player
 uses WebCodecs for video and compressed audio where supported, with PCM
 and ALAC in the engine. Audio output uses the host's AudioContext and

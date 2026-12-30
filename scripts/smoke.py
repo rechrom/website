@@ -177,7 +177,12 @@ def check_external_pages(page):
                   if (video.canPlayType('video/webm; codecs="vp9"')) {
                     result = "/missing-defaults";
                     if (Intl.DateTimeFormat && document.fonts && FontFace && DOMMatrix &&
-                        document.body.animate && indexedDB) result = "/confirmed";
+                        document.body.animate && crypto.getRandomValues && !crypto.subtle &&
+                        typeof Worker === "undefined" && typeof WebAssembly === "undefined" &&
+                        typeof indexedDB === "undefined" && typeof AudioContext === "undefined" &&
+                        typeof WebGLRenderingContext === "undefined" && !navigator.gpu &&
+                        typeof video.play === "function" && video.canPlayType("audio/mpeg"))
+                      result = "/confirmed";
                   }
                 }
               } finally {
