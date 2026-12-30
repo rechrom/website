@@ -39,12 +39,13 @@ async function remember(id, value, seconds) {
   }));
 }
 // Best-effort per-location quotas. Cache writes are not atomic across isolates.
-async function admit(site, visitor, kind, limit) {
-  const id = await key(site, [kind, visitor, Math.floor(Date.now() / 60_000)].join(':'));
+async function admit(site, visitor, kind, limit, windowSeconds) {
+  const bucket = Math.floor(Date.now() / (windowSeconds * 1000));
+  const id = await key(site, [kind, visitor, bucket].join(':'));
   const prior = await caches.default.match(id);
   const count = prior ? Number(await prior.text()) : 0;
   if (count >= limit) return false;
-  await remember(id, count + 1, 65);
+  await remember(id, count + 1, windowSeconds + 5);
   return true;
 }
 
@@ -133,7 +134,7 @@ async function relay(request, site) {
   if (!visitor) return finish(403);
   const route = request.method + ' ' + site.pathname;
   if (route === 'POST /proxy/session') {
-    if (!await admit(site, visitor, 'open', 10)) return finish(429);
+    if (!await admit(site, visitor, 'open', 10, 60)) return finish(429);
     const token = crypto.randomUUID();
     await remember(await key(site, visitor + ':' + token), Date.now() + ttlMs, ttlMs / 1000);
     return finish(201, JSON.stringify({token, ttlMs}), {'Content-Type': 'application/json'});
@@ -150,7 +151,8 @@ async function relay(request, site) {
   const expires = lease && Number(await lease.text());
   const now = Date.now();
   if (!(expires > now)) return finish(410, null, {'X-Rechrom-Error': 'lease-expired'});
-  if (!await admit(site, visitor, 'exchange', 160)) return finish(429);
+  // Limit bursts without exhausting a page's allowance as it loads more images.
+  if (!await admit(site, visitor, 'exchange', 100, 1)) return finish(429);
   // Renew active sessions on an existing request. Idle tabs make no calls.
   if (expires - now < ttlMs / 2) await remember(id, now + ttlMs, ttlMs / 1000);
   return exchange(request, site);

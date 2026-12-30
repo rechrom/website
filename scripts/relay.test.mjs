@@ -108,6 +108,27 @@ test('guest preflights and bounded POSTs use only guest metadata and the actual 
   assert.equal(await new Response(post.body).text(), 'q=Rechrom+Web');
 });
 
+test('exchange limits apply per visitor and reset each second within a minute', async t => {
+  freshCache();
+  let now = 60_000;
+  t.mock.method(Date, 'now', () => now);
+  const upstream = t.mock.method(globalThis, 'fetch', async () => new Response(null, {status: 204}));
+  const {token} = await (await request('session')).json();
+  const other = await (await request('session')).json();
+  const task = {url: 'https://example.org/image', method: 'GET', headers: []};
+  for (let i = 0; i < 100; i++) {
+    assert.equal((await request('exchange', token, task)).status, 200);
+  }
+  now += 999;
+  assert.equal((await request('exchange', other.token, task)).status, 429);
+  assert.equal(upstream.mock.callCount(), 100);
+  now++;
+  for (let i = 0; i < 100; i++) {
+    assert.equal((await request('exchange', token, task)).status, 200);
+  }
+  assert.equal(upstream.mock.callCount(), 200);
+});
+
 test('active visits renew the lease and idle expiry rejects before forwarding', async t => {
   freshCache();
   let now = Date.now();

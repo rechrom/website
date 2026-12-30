@@ -105,13 +105,14 @@ egress without private network bindings. Name validation cannot guarantee
 DNS isolation.
 
 The Worker uses the Cache API for five-minute session grants and best-effort
-per-IP throttling at each edge location (10 opens and 160 exchanges per
-minute). Cache entries contain timestamps and counters, never browsing data.
+per-IP throttling at each edge location (10 session opens per minute and
+100 exchanges per second across sessions). Each limit uses a fixed time
+window. Cache entries contain timestamps and counters, never browsing data.
 Active visits renew a grant on the next exchange after half its lifetime.
 Idle tabs send no heartbeats. If a grant expires or is evicted, the client
 reopens it once only when the Worker rejects the request before forwarding.
 An upstream 410 or a network error never triggers a POST retry. Origin
-checks and these limits are not authentication or a global spending cap.
+checks and these limits do not provide authentication or a global spending cap.
 Uploads are limited to 8 MiB and responses to 12 MiB, with a 25-second
 upstream timeout.
 
