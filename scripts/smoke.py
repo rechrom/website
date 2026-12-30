@@ -219,6 +219,16 @@ def main():
             page.wait_for_selector(".ready, #retry:visible")
             assert page.locator(".ready").is_visible(), page.locator("#reason").inner_text()
             assert sum(path.endswith("/rechrom.bin") for path in seen) == 1, seen
+            # F12 reaches the guest through its real toolbar. Join the SDK's
+            # pending installation so a missing asset or hash mismatch fails CI.
+            assert not any("/devtools/" in path for path in seen), seen
+            page.locator('canvas[aria-label^="Rechrom browser"]').focus()
+            with page.expect_request(lambda r: r.url.endswith("/devtools/backend.wasm")):
+                page.keyboard.press("F12")
+            page.evaluate("browser.installDevTools()")
+            for asset in ("backend.wasm", "client.html"):
+                assert sum(path.endswith("/devtools/" + asset) for path in seen) == 1, seen
+            assert not errors, errors
             page.evaluate("browser.dispose()")
         chrome.close()
         server.shutdown()

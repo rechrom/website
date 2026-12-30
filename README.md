@@ -41,8 +41,15 @@ Production is hosted on Cloudflare Pages. The GitHub Actions workflow requires t
 Use Node.js 22+, Python 3 and rustup. Clone the [engine](https://github.com/rechrom/rechrom)
 beside this checkout. The build script uses the engine's pinned Rust toolchain
 and Binaryen 130 to produce a QuickJS Web build with host image decoding.
-It packages the SDK files and Brotli-compressed WebAssembly module together
-in `public/runtime/`. These generated files are ignored by Git.
+The minimal preset enables Canvas 2D and Performance Timeline for DevTools.
+The build installs the threaded WASI target for the engine and the separate
+`wasm32-wasip1` target for the Rust CDP backend. The SDK, Brotli-compressed
+engine and lazy DevTools assets go in `public/runtime/`. Git ignores these files.
+
+Choose Developer tools in the embedded browser menu, or use F12 when
+the host forwards it. The first request loads `devtools/backend.wasm` and
+`devtools/client.html` from the same versioned SDK directory. Keep both
+files byte-for-byte intact for the SDK's integrity checks.
 
 ```sh
 npm ci --ignore-scripts
@@ -52,7 +59,7 @@ npm run check
 npm run dev
 ```
 
-If you have already built the matching SDK, use `npm run pack:web -- ../rechrom/target/web`.
+If you have already built the matching SDK with `--devtools-ui`, use `npm run pack:web -- ../rechrom/target/web`.
 The local server at http://localhost:4317 sends the isolation headers in
 `public/_headers`. To work on the overview alone, use a Rechrom browser or a regular static server without the isolation headers.
 

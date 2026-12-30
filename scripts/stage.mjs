@@ -3,7 +3,7 @@
 // always use the same build as the wasm file, including on repeat visits.
 import { createHash } from 'node:crypto';
 import { appendFile, copyFile, cp, mkdir, readFile, readdir, rename, rm, writeFile } from 'node:fs/promises';
-import { dirname, resolve } from 'node:path';
+import { dirname, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
@@ -15,7 +15,11 @@ await copyFile(resolve(root, 'relay/worker.mjs'), resolve(dist, '_worker.js'));
 const revision = (await readFile(resolve(runtime, 'engine.txt'), 'utf8')).trim();
 if (!/^[a-f0-9]{40}$/.test(revision)) throw new Error('Expected a Rechrom revision');
 
-const files = (await readdir(runtime)).sort().filter(name => name !== 'engine.txt');
+// Hash nested SDK files by their URL paths, including the lazy DevTools pair.
+const files = (await readdir(runtime, { recursive: true, withFileTypes: true }))
+  .filter(entry => entry.isFile())
+  .map(entry => relative(runtime, resolve(entry.parentPath, entry.name)).split(sep).join('/'))
+  .filter(name => name !== 'engine.txt').sort();
 const digest = createHash('sha256');
 const binary = await readFile(resolve(runtime, 'rechrom.bin'));
 const checksum = createHash('sha256').update(binary).digest('hex');
@@ -25,13 +29,18 @@ for (const name of files) {
 // Leave the old 20-digit paths behind. Some browsers cached Pages' HTML
 // fallback under those module URLs with a one-year immutable lifetime.
 const version = digest.digest('hex').slice(0, 24);
+const entries = await readdir(runtime);
 await mkdir(resolve(runtime, version));
-for (const name of files) await rename(resolve(runtime, name), resolve(runtime, version, name));
+for (const name of entries) {
+  if (name !== 'engine.txt') await rename(resolve(runtime, name), resolve(runtime, version, name));
+}
 
 // A request for a newer build may reach an older deployment during rollout.
 // Only this deployment's actual SDK files qualify for immutable caching.
-const sdkHeaders = files.filter(name => /\.(js|wasm)$/.test(name)).map(name =>
-  `/runtime/${version}/${name}\n  Cache-Control: public, max-age=31536000, immutable\n`);
+// Pages redirects client.html to its extensionless URL. Preserve the bytes
+// at the final URL for the SDK's integrity check.
+const sdkHeaders = files.filter(name => /\.(js|wasm|html)$/.test(name)).map(name =>
+  `/runtime/${version}/${name.replace(/\.html$/, '')}\n  Cache-Control: public, max-age=31536000, immutable, no-transform\n`);
 await appendFile(resolve(dist, '_headers'), '\n' + sdkHeaders.join('\n'));
 
 const path = resolve(dist, 'index.html');

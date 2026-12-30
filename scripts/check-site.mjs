@@ -3,10 +3,12 @@ import { resolve, dirname, relative, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../public');
+const runtime = resolve(root, 'runtime');
 const files = [];
 async function collect(directory) {
   for (const entry of await readdir(directory, { withFileTypes: true })) {
     const path = resolve(directory, entry.name);
+    if (path === runtime) continue;
     if (entry.isDirectory()) await collect(path);
     else files.push(path);
   }
@@ -45,17 +47,21 @@ console.log(`Site checked: ${files.length} files, ${references} asset references
 
 // The runtime is loaded dynamically and does not appear in the HTML asset list.
 const { brotliDecompressSync } = await import('node:zlib');
-const runtime = resolve(root, 'runtime');
 const packed = await readFile(resolve(runtime, 'rechrom.bin'));
 const wasm = brotliDecompressSync(packed);
 if (!WebAssembly.validate(wasm)) throw new Error('Invalid Rechrom Web build');
 const module = new WebAssembly.Module(wasm);
-const required = ['rechrom', 'worker', 'wasi', 'text_input', 'fonts', 'images', 'brotli_dec_wasm'];
+const required = ['rechrom', 'worker', 'wasi', 'memory', 'text_codec', 'text_input', 'fonts', 'images', 'brotli_dec_wasm'];
 if (WebAssembly.Module.imports(module).some(i => i.module === 'intl')) required.push('intl');
 for (const host of required) {
   if (!(await stat(resolve(runtime, host + '.js'))).isFile()) throw new Error('Missing host: ' + host);
 }
 await stat(resolve(runtime, 'brotli_dec_wasm_bg.wasm'));
+const backend = new WebAssembly.Module(await readFile(resolve(runtime, 'devtools/backend.wasm')));
+if (!WebAssembly.Module.exports(backend).some(e => e.name === 'run_session')) {
+  throw new Error('Missing standalone DevTools backend entry point');
+}
+if (!(await stat(resolve(runtime, 'devtools/client.html'))).size) throw new Error('Empty DevTools client');
 await stat(resolve(root, 'index.html'));
 // Without a top-level 404, Cloudflare Pages serves index.html for missing modules.
 await stat(resolve(root, '404.html'));

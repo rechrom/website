@@ -10,10 +10,12 @@ trap 'rm -rf "$tools"' EXIT
 npm install --prefix "$tools" --no-save --no-audit --no-fund --ignore-scripts binaryen@130.0.0
 (
   cd "$engine"
-  rustup target add wasm32-wasip1-threads
+  rustup target add wasm32-wasip1-threads wasm32-wasip1
   export WASM_OPT="$tools/node_modules/.bin/wasm-opt"
   export CARGO_TARGET_DIR="$engine/target"
-  bash apps/rechrom_web/build.sh --dedup --minimal-web-api --images --no-intl
+  # The Network and Performance panels draw their tracks with Canvas 2D.
+  bash apps/rechrom_web/build.sh --dedup --minimal-web-api --images --no-intl \
+    --devtools-ui --canvas-2d --performance-timeline
 )
 npm run pack:web -- "$engine/target/web"
 printf '%s\n' "$revision" > public/runtime/engine.txt
