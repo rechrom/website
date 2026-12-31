@@ -400,6 +400,9 @@ function mountBrowser() {
       // small override forces repeated shared memory growth during paint.
       browser = await host.createBrowser({
         canvas, wasm, transport, url: startURL,
+        // Start a second renderer on demand so the next tab can run
+        // while its neighbour is executing a long synchronous script.
+        mainThreadPolicy: 2,
         onFirstFrame: waitForPage, onBrowserMessage, onMemoryUsage: showMemory,
         onError: failure,
       });
