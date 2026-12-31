@@ -50,14 +50,24 @@ async function admit(site, visitor, kind, limit, windowSeconds) {
 }
 
 // Use the zero-argument constructor also supported by older Pages projects.
-function limitedBody(input) {
+function limitedBody(input, type) {
   const {readable, writable} = new TransformStream();
-  const reader = input.getReader();
+  // Workers can coalesce small origin chunks in the runtime. Forward the
+  // first bytes immediately, then batch large document, JS and CSS bodies.
+  // Keep event streams, media and other incremental responses unbuffered.
+  const batch = /^(?:text\/(?:html|css|javascript)|application\/(?:javascript|ecmascript))(?:;|$)/i.test(type)
+    && typeof globalThis.ReadableStreamBYOBReader?.prototype.readAtLeast === 'function';
+  const reader = batch ? input.getReader({mode: 'byob'}) : input.getReader();
   const writer = writable.getWriter();
   async function copy() {
     let size = 0;
     while (true) {
-      const {value, done} = await reader.read();
+      // Never wait for more than one byte over the limit. Let an HTML
+      // parser start discovering resources while the first 64 KiB arrive.
+      const length = Math.min(65536, maxBody - size + 1);
+      const {value, done} = batch
+        ? await reader.readAtLeast(size < 65536 ? 1 : length, new Uint8Array(length))
+        : await reader.read();
       if (done) return writer.close();
       size += value.byteLength;
       if (size > maxBody) throw new Error('Page exceeds the demo size limit');
@@ -120,7 +130,7 @@ async function exchange(request, site) {
       await upstream.body?.cancel();
       return finish(502);
     }
-    const body = upstream.body ? limitedBody(upstream.body) : null;
+    const body = upstream.body ? limitedBody(upstream.body, upstream.headers.get('content-type')) : null;
     return finish(200, body, {'X-Rechrom-Exchange': meta});
   } catch (error) { return finish(error.name === 'TimeoutError' ? 504 : 502); }
 }

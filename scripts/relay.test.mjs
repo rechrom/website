@@ -185,3 +185,32 @@ test('a POST is retried only on explicit pre-forwarding lease rejection', async 
   assert.equal(exchanges, 4);
   assert.equal(sessions, 2);
 });
+
+test('Workers batch large scripts without losing the tail or weakening the size limit', async t => {
+  freshCache();
+  const {token} = await (await request('session')).json();
+  const task = {url: 'https://example.org/bundle.js', method: 'GET', headers: []};
+  const reads = [];
+  // The fixture queues the entire response up front. A BYOB read fills
+  // the supplied view until the partial final read, as in Workers.
+  const proto = ReadableStreamBYOBReader.prototype;
+  proto.readAtLeast = function(min, view) {
+    reads.push(min);
+    return this.read(view);
+  };
+  t.after(() => { delete proto.readAtLeast; });
+  let type = 'application/javascript; charset=utf-8';
+  let bytes = new Uint8Array(3 * 65536 + 13).map((_, i) => i % 251);
+  t.mock.method(globalThis, 'fetch', async () => new Response(bytes, {headers: {'Content-Type': type}}));
+  const send = async () => (await request('exchange', token, task)).arrayBuffer();
+  assert.deepEqual(new Uint8Array(await send()), bytes);
+  assert.equal(reads[0], 1);
+  assert.ok(reads.includes(65536));
+  reads.length = 0;
+  type = 'text/event-stream';
+  assert.deepEqual(new Uint8Array(await send()), bytes);
+  assert.equal(reads.length, 0);
+  type = 'text/html';
+  bytes = new Uint8Array(12 * 1024 * 1024 + 1);
+  await assert.rejects(send(), /size limit/);
+});
