@@ -5,7 +5,7 @@ const maxHead = 32 * 1024;
 const maxUpload = 8 * 1024 * 1024;
 const maxBody = 12 * 1024 * 1024;
 const send = new Set(['accept', 'accept-language', 'user-agent', 'range', 'if-none-match',
-  'if-modified-since', 'cookie', 'content-type', 'origin', 'referer', 'cache-control',
+  'if-modified-since', 'cookie', 'content-type', 'content-encoding', 'origin', 'referer', 'cache-control',
   'access-control-request-method', 'access-control-request-headers']);
 const omit = new Set(['connection', 'keep-alive', 'transfer-encoding', 'upgrade', 'proxy-connection',
   'proxy-authenticate', 'proxy-authorization', 'trailer', 'te', 'set-cookie', 'set-cookie2']);
@@ -87,6 +87,8 @@ async function exchange(request, site) {
   // Refuse an unframed upload without buffering it or dropping its data.
   if (!size && request.body && !(await request.body.getReader().read()).done) return finish(411);
   if (size > maxUpload) return finish(413);
+  // Only the guest body can have a content coding. Forward its bytes
+  // unchanged and do not accept a compressed exchange envelope.
   if (size && (!request.body || request.headers.has('content-encoding'))) return finish(400);
   let target, method;
   const headers = new Headers();

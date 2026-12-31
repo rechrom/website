@@ -428,7 +428,7 @@ function mountBrowser() {
 function createRelay() {
   // Only guest fields enter the envelope. The Worker enforces the same boundary.
   const send = new Set(['accept', 'accept-language', 'user-agent', 'range', 'if-none-match',
-    'if-modified-since', 'cookie', 'content-type', 'origin', 'referer', 'cache-control',
+    'if-modified-since', 'cookie', 'content-type', 'content-encoding', 'origin', 'referer', 'cache-control',
     'access-control-request-method', 'access-control-request-headers']);
   const options = {mode: 'same-origin', credentials: 'omit', redirect: 'error',
     referrerPolicy: 'same-origin', cache: 'no-store'};

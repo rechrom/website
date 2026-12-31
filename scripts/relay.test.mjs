@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import test from 'node:test';
 import { runInNewContext } from 'node:vm';
+import { gzipSync } from 'node:zlib';
 import relay from '../relay/worker.mjs';
 
 const site = 'https://rechrom.dev';
@@ -106,6 +107,37 @@ test('guest preflights and bounded POSTs use only guest metadata and the actual 
     assert.equal(post.headers.has(field), false);
   }
   assert.equal(await new Response(post.body).text(), 'q=Rechrom+Web');
+});
+
+test('compressed guest uploads keep their content coding inside the exchange', async t => {
+  freshCache();
+  const source = await readFile(new URL('../public/script.js', import.meta.url), 'utf8');
+  const bytes = gzipSync('{"query":"hello"}');
+  const upstream = t.mock.method(globalThis, 'fetch', async () => new Response(null, {status: 204}));
+  const fetch = async (path, options) => {
+    if (path === '/proxy/session') return request('session');
+    const task = JSON.parse(atob(options.headers['X-Rechrom-Exchange']));
+    assert.equal(new Headers(task.headers).get('content-encoding'), 'gzip');
+    assert.equal(new Headers(options.headers).has('content-encoding'), false);
+    const size = {'content-length': String(options.body.byteLength)};
+    const token = options.headers['X-Rechrom-Session'];
+    const outer = await request('exchange', token, task, {...size, 'content-encoding': 'gzip'}, bytes);
+    assert.equal(outer.status, 400);
+    return request('exchange', token, task, size, options.body);
+  };
+  const client = runInNewContext(source + '\ncreateRelay()', {
+    shouldEmbed: () => false, window: {}, fetch, AbortSignal, btoa, atob,
+  });
+  const response = await client.start({method:'POST', url:'https://example.org/', body:bytes,
+    signal:new AbortController().signal,
+    headers:[['Content-Type','application/json'], ['Content-Encoding','gzip']],
+  });
+  assert.equal(response.status, 204);
+  assert.equal(upstream.mock.callCount(), 1);
+  const post = upstream.mock.calls[0].arguments[1];
+  assert.equal(post.headers.get('content-encoding'), 'gzip');
+  assert.equal(post.headers.get('content-type'), 'application/json');
+  assert.deepEqual(Buffer.from(await new Response(post.body).arrayBuffer()), bytes);
 });
 
 test('exchange limits apply per visitor and reset each second within a minute', async t => {
